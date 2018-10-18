@@ -20,7 +20,7 @@ echo $HOST
 #check if host is piwi and process variables accordingly
 VARI=$(echo "$1" | sed 's/,/\t/g;s/"//g' )
 eval "$VARI"
-
+echo $1 | tr ',' '\n'
 
 if [[ $VARI == *"COMPUTING=C"* ]]
 then
@@ -51,7 +51,7 @@ run_code () {
   jobID=$4
   
   gunzip -c $FILE  > ${locTMP}${jobID}_in.fastq
-  ${SINGULARITYdir}filtlong.img --min_length 1000  ${locTMP}${jobID}_in.fastq > ${locTMP}${jobID}_out.fastq
+  ${SINGULARITYdir}filtlong.img --min_length 10000  ${locTMP}${jobID}_in.fastq > ${locTMP}${jobID}_out.fastq
 }
 
 
@@ -69,7 +69,7 @@ cat ${locTMP}*_out.fastq > ${locTMP}selected_reads.fastq
 origCOUNT=$(cat ${locTMP}input_reads.fastq | wc -l )
 selCOUNT=$(cat ${locTMP}selected_reads.fastq | wc -l )
 
-awk -v selCOUNT=$selCOUNT -v currRUN=${currRUN} -v  OFS="\t" '{ X+=$1} END{ print currRUN,selCOUNT, selCOUNT * 100 / X }' <(echo ${origCOUNT}) >> ${OPENdir}selected_reads.txt
+awk -v selCOUNT=$selCOUNT -v currRUN=${currRUN} -v  OFS="\t" '{ X+=$1} END{ print currRUN,selCOUNT, selCOUNT * 100 / X }' <(echo ${origCOUNT}) >> ${OPENdir}prepare_reads/selected_reads.txt
 
 
  

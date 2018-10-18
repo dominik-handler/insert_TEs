@@ -23,8 +23,8 @@ TIME=$(date "+%s")
 
 if [[ $STEP == filtered ]] || [[ $STEP == raw ]]
 then
-  mkdir -p ${OPENdir}NanoPlot-${STEP}
-  ${SINGULARITYdir}NanoPlot.img -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}NanoPlot-${STEP} --format png --fastq $INFILE  
+  mkdir -p ${OPENdir}prepare_reads/NanoPlot-${STEP}
+  ${SINGULARITYdir}NanoPlot.img -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}prepare_reads/NanoPlot-${STEP} --format png --fastq $INFILE  
 fi
 
 
