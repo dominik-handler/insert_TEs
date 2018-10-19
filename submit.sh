@@ -58,6 +58,8 @@ GENO="wtOSC"
 #Name of genome to assembly run (as determined in the assembly pipeline)
 minTEsize=500
 
+NAMEaddition=ngml
+
 #location of TE consensus file
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/TE_annot_new_WO_DUST.fa"
 
@@ -88,8 +90,8 @@ DATE_OF_DAY=$(date +%F)
 FULL_DATE=$(date)
 #DATE_OF_DAY=2017-02-14
 
-OPENdir="${OPEN}${GENO}/minTE_${minTEsize}/"
-TMPdir="${TMP}${GENO}/minTE_${minTEsize}/"
+OPENdir="${OPEN}${GENO}/minTE_${minTEsize}_${NAMEaddition}/"
+TMPdir="${TMP}${GENO}/minTE_${minTEsize}_${NAMEaddition}/"
 SINGULARITYdir=${TMPdir}singu/
 
 if [[ $FORCE == Y ]]; then
