@@ -74,9 +74,55 @@ origVARI=$origVARI,nRUNs=$nRUNs
 # 	srun --cpus-per-task=5 --qos=short $COMMAND ${VARI}
 # fi
 
-exit
-exit
 ###################################################################################################
+#map reads against the reference genome using minimap2
+INFILE=${TMPdir}combined.fastq
+
+#head -n 40000 ${TMPdir}combined.fastq >${TMPdir}combined_red.fastq
+#INFILE=${TMPdir}combined_red.fastq
+
+#---------------------------------------------------------------------------------------------
+#create minimap2 index
+if [[ ! -f ${TMPdir}ref.mmi ]]; then
+	awk '{
+		if($1~">") {
+			sub(">", ">chr")
+		} 
+		print
+	}' ${refFASTA} > ${TMPdir}ref_chr.fa
+	${SINGULARITYdir}minimap2.img -d ${TMPdir}ref.mmi ${TMPdir}ref_chr.fa
+fi
+
+#---------------------------------------------------------------------------------------------
+#initiate track-directory
+#create HUB
+HUBdir=${OPENdir}hub/
+#rm -rf $HUBdir
+mkdir -p ${HUBdir}/dm6
+origVARI=${origVARI},HUBdir=$HUBdir
+
+#create hub.txt
+printf "hub ${GENO}_tracks-for_TE_mapping\nshortLabel TEmap-tracks\nlongLabel tracks generated during the mapping of TE insertions in the $GENO genome\ngenomesFile genomes.txt\nemail dominik.handler@imba.oeaw.ac.at" >"${HUBdir}/hub.txt"
+#create genomes.txt
+printf "genome dm6\ntrackDb dm6/trackDb.txt" >"${HUBdir}/genomes.txt"
+
+#move reference genome to hub-direcory for CRAM
+zless ${TMPdir}ref_chr.fa >${HUBdir}/dm6/reference.fasta
+
+printf "track mappedRAW\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >"${HUBdir}/dm6/trackDb.txt"
+#printf "track mappedRAW_CRAM\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >>"${HUBdir}/dm6/trackDb.txt"
+
+#---------------------------------------------------------------------------------------------
+#map and generate raw tracks
+COMMAND="${SCRIPTdir}map_with_minimap2.sh"
+VARI="${origVARI},INFILE=$INFILE"
+
+if [[ $COMPUTING == C ]]; then
+	sbatch $COMMAND ${VARI}
+else
+	$COMMAND ${VARI}
+fi
+
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

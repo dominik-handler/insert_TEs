@@ -24,6 +24,7 @@ EOF
 COMPUTING=C
 DEBUG=N
 ALL=
+FORCE=
 
 while getopts ÒhCDAF,Ó OPTION; do
 	case $OPTION in
@@ -60,6 +61,9 @@ minTEsize=500
 #location of TE consensus file
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/TE_annot_new_WO_DUST.fa"
 
+#location of the reference fasta file
+refFASTA="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/genome_no-Mito_excl-Y.fa"
+
 #location of the raw-data (top folder containing all runs)
 RAW="/groups/brennecke/handler/nanopore/"
 
@@ -68,6 +72,10 @@ BCversion="ALBACORE_2.3.1"
 
 #path to open-directory
 OPEN="/groups/brennecke/www/tmp/dominik_XA12B/nanopore/TE_insertion_mapping/"
+
+#web address of open-directory
+HTTP="http://brenneckelab.imba.oeaw.ac.at/tmp/dominik_XA12B/nanopore/TE_insertion_mapping/"
+
 
 #path to tmp-storage
 TMP="${SCRATCHDIR}/nanopore/polished-assembly/"
@@ -126,6 +134,7 @@ singularity pull --name NanoPlot.img shub://dominik-handler/AP_singu:nanoplot
 singularity pull --name filtlong.img shub://dominik-handler/AP_singu:filtlong
 singularity pull --name minimap2.img shub://dominik-handler/AP_singu:minimap2
 singularity pull --name samtools.img shub://dominik-handler/AP_singu:samtools
+singularity pull --name ngmlr.img shub://dominik-handler/AP_singu:ngmlr
 
 ###################################################################################################
 #report settings and initiate log-files
@@ -250,7 +259,7 @@ cd $LOG
 subRUNs=$(echo $RUNs | tr ' ' '\t' | tr '\t' '~')
 
 COMMAND="${SCRIPTdir}/mTE_${minTEsize}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize}"
+VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP}"
 
 module load slurm/17.02.7
 echo computing $COMPUTING
