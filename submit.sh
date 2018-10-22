@@ -63,6 +63,7 @@ TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/TE_ann
 
 #location of the reference fasta file
 refFASTA="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/genome_no-Mito_excl-Y.fa"
+chromLENGTH="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/chrom.sizes"
 
 #location of the raw-data (top folder containing all runs)
 RAW="/groups/brennecke/handler/nanopore/"
@@ -104,7 +105,7 @@ mkdir -p $SINGULARITYdir
 ###################################################################################################
 #preset scripts
 
-#determine script-location
+#determine script-location$
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
 	DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
@@ -259,7 +260,7 @@ cd $LOG
 subRUNs=$(echo $RUNs | tr ' ' '\t' | tr '\t' '~')
 
 COMMAND="${SCRIPTdir}/mTE_${minTEsize}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP}"
+VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP},chromLENGTH=${chromLENGTH}"
 
 module load slurm/17.02.7
 echo computing $COMPUTING

@@ -60,12 +60,10 @@ echo $CORES cores
 
 
 #---------------------------------------------------------------------------------------------
-#mapping with NGMLR
-${SINGULARITYdir}ngmlr.img -x ont -t $CORES -r ${refFASTA} -q $INFILE | 
-	${SINGULARITYdir}samtools.img view -bS - |
-	${SINGULARITYdir}samtools.img sort -o ${HUBdir}dm6/mapped-reads_ngmlr.bam -@ $CORES
+#generate bed-files 
 
-${SINGULARITYdir}samtools.img index ${HUBdir}dm6/mapped-reads_no2nd.bam
+ml bedtools/2.27.1-foss-2017a
+#bamToBed -bed12 -i ${HUBdir}dm6/mapped-reads_no2nd.bam > ${locTMP}mapped_raw.bed
 
-printf "track RAW_ngmlr\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowToDraw 10000000\nvisibility squish\nbigDataUrl ${HTTP}${GENO}/minTE_${minTEsize}/hub/dm6/mapped-reads_ngmlr.bam\nshortLabel RAW mapping - ngmlr\nlongLabel mapping of raw reads using ngmlr\nparent mappedRAW\n\n" >>"${HUBdir}/dm6/trackDb.txt"
+genomeCoverageBed -split -ibam ${HUBdir}dm6/mapped-reads_no2nd.bam -strand + -5 -bg -g $chromLENGTH &>${locTMP}error.txt  | head  
 
