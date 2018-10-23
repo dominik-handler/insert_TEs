@@ -82,18 +82,6 @@ INFILE=${TMPdir}combined.fastq
 #INFILE=${TMPdir}combined_red.fastq
 
 #---------------------------------------------------------------------------------------------
-#create minimap2 index
-if [[ ! -f ${TMPdir}ref.mmi ]]; then
-	awk '{
-		if($1~">") {
-			sub(">", ">chr")
-		} 
-		print
-	}' ${refFASTA} > ${TMPdir}ref_chr.fa
-	${SINGULARITYdir}minimap2.img -d ${TMPdir}ref.mmi ${TMPdir}ref_chr.fa
-fi
-
-#---------------------------------------------------------------------------------------------
 #initiate track-directory
 #create HUB
 HUBdir=${OPENdir}hub/
@@ -114,7 +102,7 @@ printf "track mappedRAW\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLab
 
 #---------------------------------------------------------------------------------------------
 #map and generate raw tracks
-COMMAND="${SCRIPTdir}map_with_minimap2.sh"
+COMMAND="${SCRIPTdir}map_raw_to_genome.sh"
 VARI="${origVARI},INFILE=$INFILE"
 
 if [[ $COMPUTING == C ]]; then
