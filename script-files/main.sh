@@ -33,72 +33,93 @@ origVARI=$origVARI,nRUNs=$nRUNs
 ###################################################################################################
 #prepare reads for analysis
 
-# mkdir -p ${OPENdir}prepare_reads
+mkdir -p ${OPENdir}prepare_reads
 
-# #prepare statistics file
-# printf " run\tnREADS\tpercent_of_ALL\n" >${OPENdir}prepare_reads/selected_reads.txt
+#prepare statistics file
+printf " run\tnREADS\tpercent_of_ALL\n" >${OPENdir}prepare_reads/selected_reads.txt
 
-# COMMAND="${SCRIPTdir}stage_reads.sh"
-# VARI=$origVARI
-# if [[ $COMPUTING == C ]]; then
-# 	sbatch --wait --array=1-${nRUNs} "$COMMAND" $VARI
-# else
-# 	VARI=${VARI},SLURM_ARRAY_TASK_ID=1
-# 	$COMMAND ${VARI}
-# fi
+COMMAND="${SCRIPTdir}stage_reads.sh"
+VARI=$origVARI
+if [[ $COMPUTING == C ]]; then
+	sbatch --wait --array=1-${nRUNs} "$COMMAND" $VARI
+else
+	VARI=${VARI},SLURM_ARRAY_TASK_ID=1
+	$COMMAND ${VARI}
+fi
 
-# #combine all fastq files
-# rm -rf ${TMPdir}combined.tmp.fastq
-# for RUN in $RUNs; do
-# 	cat ${TMPdir}prepare_reads/${RUN}_individual/selected_reads.fastq >>${TMPdir}combined.tmp.fastq
-# done
+#combine all fastq files
+rm -rf ${TMPdir}combined.tmp.fastq
+for RUN in $RUNs; do
+	cat ${TMPdir}prepare_reads/${RUN}_individual/selected_reads.fastq >>${TMPdir}combined.tmp.fastq
+done
 
-# COMMAND="${SCRIPTdir}NanoPlot.sh"
-# VARI="${origVARI},STEP=raw,INFILE=${TMPdir}combined.tmp.fastq"
+COMMAND="${SCRIPTdir}NanoPlot.sh"
+VARI="${origVARI},STEP=raw,INFILE=${TMPdir}combined.tmp.fastq"
 
-# if [[ $COMPUTING == C ]]; then
-# 	sbatch $COMMAND ${VARI}
-# else
-# 	$COMMAND ${VARI}
-# fi
+if [[ $COMPUTING == C ]]; then
+	sbatch $COMMAND ${VARI}
+else
+	$COMMAND ${VARI}
+fi
 
-# ${SINGULARITYdir}filtlong.img --mean_q_weight 10 --target_bases 2000000000 ${TMPdir}combined.tmp.fastq >${TMPdir}combined.fastq
+${SINGULARITYdir}filtlong.img --mean_q_weight 10 --target_bases 5000000000 ${TMPdir}combined.tmp.fastq >${TMPdir}combined.fastq
 
-# COMMAND="${SCRIPTdir}NanoPlot.sh"
-# VARI="${origVARI},STEP=filtered,INFILE=${TMPdir}combined.fastq"
+COMMAND="${SCRIPTdir}NanoPlot.sh"
+VARI="${origVARI},STEP=filtered,INFILE=${TMPdir}combined.fastq"
 
-# if [[ $COMPUTING == C ]]; then
-# 	sbatch $COMMAND ${VARI}
-# else
-# 	#Simulate arrayID by adding it manually to VARI
-# 	srun --cpus-per-task=5 --qos=short $COMMAND ${VARI}
-# fi
+if [[ $COMPUTING == C ]]; then
+	sbatch $COMMAND ${VARI}
+else
+	#Simulate arrayID by adding it manually to VARI
+	srun --cpus-per-task=5 --qos=short $COMMAND ${VARI}
+fi
 
+###################################################################################################
+###################################################################################################
 ###################################################################################################
 #map reads against the reference genome using minimap2
 INFILE=${TMPdir}combined.fastq
 
-#head -n 40000 ${TMPdir}combined.fastq >${TMPdir}combined_red.fastq
-#INFILE=${TMPdir}combined_red.fastq
+# #head -n 40000 ${TMPdir}combined.fastq >${TMPdir}combined_red.fastq
+# #INFILE=${TMPdir}combined_red.fastq
+###################################################################################################
+###################################################################################################
+###################################################################################################
 
 #---------------------------------------------------------------------------------------------
 #initiate track-directory
-#create HUB
 HUBdir=${OPENdir}hub/
-#rm -rf $HUBdir
-mkdir -p ${HUBdir}/dm6
 origVARI=${origVARI},HUBdir=$HUBdir
 
-#create hub.txt
-printf "hub ${GENO}_tracks-for_TE_mapping\nshortLabel TEmap-tracks\nlongLabel tracks generated during the mapping of TE insertions in the $GENO genome\ngenomesFile genomes.txt\nemail dominik.handler@imba.oeaw.ac.at" >"${HUBdir}/hub.txt"
-#create genomes.txt
-printf "genome dm6\ntrackDb dm6/trackDb.txt" >"${HUBdir}/genomes.txt"
+if [[ ! -d $HUBdir || $FORCEhub == Y ]]; then
+	#create HUB
+	rm -rf $HUBdir
+	mkdir -p ${HUBdir}/dm6
 
-#move reference genome to hub-direcory for CRAM
-zless ${TMPdir}ref_chr.fa >${HUBdir}/dm6/reference.fasta
+	#create hub.txt
+	printf "hub ${GENO}_tracks-for_TE_mapping\nshortLabel TEmap-tracks\nlongLabel tracks generated during the mapping of TE insertions in the $GENO genome\ngenomesFile genomes.txt\nemail dominik.handler@imba.oeaw.ac.at" >"${HUBdir}/hub.txt"
+	#create genomes.txt
+	printf "genome dm6\ntrackDb dm6/trackDb.txt" >"${HUBdir}/genomes.txt"
 
-printf "track mappedRAW\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >"${HUBdir}/dm6/trackDb.txt"
-#printf "track mappedRAW_CRAM\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >>"${HUBdir}/dm6/trackDb.txt"
+	#move reference genome to hub-direcory for CRAM
+	zless ${TMPdir}ref_chr.fa >${HUBdir}/dm6/reference.fasta
+
+	printf "track mappedRAW\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >"${HUBdir}/dm6/trackDb.txt"
+	#printf "track mappedRAW_CRAM\ncompositeTrack on\nallButtonPair on\ntype bam\nshortLabel mappedRAW\nlongLabel mappedRAW\nvisibility squish\n\n" >>"${HUBdir}/dm6/trackDb.txt"
+fi
+
+#---------------------------------------------------------------------------------------------
+#create minimap2 index
+if [[ ! -f ${TMPdir}ref.mmi ]]; then
+	awk '{
+		if($1~">") {
+			sub(">", ">chr")
+		} 
+		print
+	}' ${refFASTA} > ${TMPdir}ref_chr.fa
+	${SINGULARITYdir}minimap2.img -x map-ont -d ${TMPdir}ref.mmi ${TMPdir}ref_chr.fa
+fi
+
 
 #---------------------------------------------------------------------------------------------
 #map and generate raw tracks
@@ -112,6 +133,16 @@ else
 fi
 
 ###################################################################################################
+#map TEs to reads and generate flanking regions
+COMMAND="${SCRIPTdir}map_TEs_to_reads.sh"
+VARI="${origVARI},INFILE=$INFILE"
+
+if [[ $COMPUTING == C ]]; then
+	sbatch $COMMAND ${VARI}
+else
+	$COMMAND ${VARI}
+fi
+
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

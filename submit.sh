@@ -18,6 +18,7 @@ usage() {
       -D  sed debug mode - does not trigger git commit
       -A  analyze all libraries for genotype
       -F  force delete everything before restarting the script
+			-H  force re-generation of the hub
 EOF
 }
 
@@ -25,6 +26,7 @@ COMPUTING=C
 DEBUG=N
 ALL=
 FORCE=
+FORCEhub=
 
 while getopts ÒhCDAF,Ó OPTION; do
 	case $OPTION in
@@ -44,6 +46,9 @@ while getopts ÒhCDAF,Ó OPTION; do
 	F)
 		FORCE=Y
 		;;
+	H)
+		FORCEhub=Y
+		;;
 	?)
 		usage
 		exit
@@ -53,7 +58,7 @@ done
 
 ###################################################################################################
 #supply genotype
-GENO="wtOSC"
+GENO="GSC"
 
 #Name of genome to assembly run (as determined in the assembly pipeline)
 minTEsize=500
@@ -260,7 +265,7 @@ cd $LOG
 subRUNs=$(echo $RUNs | tr ' ' '\t' | tr '\t' '~')
 
 COMMAND="${SCRIPTdir}/mTE_${minTEsize}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP},chromLENGTH=${chromLENGTH}"
+VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP},chromLENGTH=${chromLENGTH},TEconsensus=${TEconsensus},FORCEhub=${FORCEhub}"
 
 module load slurm/17.02.7
 echo computing $COMPUTING
