@@ -4,6 +4,7 @@
 #SBATCH -e "%x.e.%j-%a.txt"
 #SBATCH -o "%x.o.%j-%a.txt"
 #SBATCH --qos=medium
+#SBATCH --time=24:00:00
 #SBATCH --mem=30g
 
 TMPDIR=${SCRATCHDIR}
@@ -44,7 +45,7 @@ if [[ ! -f ${locTMP}reads.mmi ]]; then
 fi
 	${SINGULARITYdir}minimap2.img -x map-ont -d ${locTMP}TEs.mmi $TEconsensus
 
-# #---------------------------------------------------------------------------------------------
+#---------------------------------------------------------------------------------------------
 #mapping with default settings
 
 ${SINGULARITYdir}minimap2.img -x map-ont -t $CORES ${locTMP}TEs.mmi $INFILE |
@@ -62,26 +63,36 @@ awk -v OFS="\t" '
     TEfract=($9-$8)*100/$7
     TE=$6":"$8"-"$9"::"$5"_"TEfract"%"
     usEND=0
+    if($5=="+") {
+      PLUS+=TEfract
+    }else{
+      MINUS+=TEfract
+    }
   }else{
     if($1==oldREAD && $3 <= oldEND+100){
       oldEND=$4
       TEfract=($9-$8)*100/$7
       TE=TE":~:"$6":"$8"-"$9"_"TEfract"%"
+      if($5=="+") {
+        PLUS+=TEfract
+      }else{
+        MINUS+=TEfract
+      }
     }else{
-      if(oldSTART-usEND > 2000){
-        usDIST=2000
+      if(oldSTART-usEND > 1000){
+        usDIST=1000
       }else{
         usDIST=oldSTART-usEND
       }
       if($1==oldREAD){
-        if($3-oldEND > 2000){
-          dsDIST=2000
+        if($3-oldEND > 1000){
+          dsDIST=1000
         }else{
           dsDIST=$3-oldEND
         }
       }else{
-        if(oldLENGTH-oldEND > 2000){
-          dsDIST=2000
+        if(oldLENGTH-oldEND > 1000){
+          dsDIST=1000
         }else{
           dsDIST=oldLENGTH-oldEND
         }
@@ -90,9 +101,14 @@ awk -v OFS="\t" '
       if(length(TE)>200){
         TE=substr(TE,1,200)
       }
-      if(oldSTART>1000 && oldEND+1000<oldLENGTH && dsDIST>500 && usDIST>500){
-        print oldREAD,oldSTART-usDIST,oldSTART,TE":::us",0,"+"
-        print oldREAD,oldEND,oldEND+dsDIST,TE":::ds",0,"+"
+      if(PLUS>=MINUS){
+        STRAND="+"
+      }else{
+        STRAND="-"
+      }
+      if(oldSTART>500 && oldEND+500<oldLENGTH && dsDIST>500 && usDIST>500){
+        print oldREAD,oldSTART-usDIST,oldSTART,TE":::us",0,STRAND
+        print oldREAD,oldEND,oldEND+dsDIST,TE":::ds",0,STRAND
       }
 
       if($1==oldREAD){
@@ -100,12 +116,20 @@ awk -v OFS="\t" '
       }else{
         usEND=0
       }
+      PLUS=0
+      MINUS=0
       oldREAD=$1
       oldLENGTH=$2
       oldSTART=$3
       oldEND=$4
       TEfract=($9-$8)*100/$7
       TE=$6":"$8"-"$9"::"$5"_"TEfract"%"
+      if($5=="+") {
+        PLUS+=TEfract
+      }else{
+        MINUS+=TEfract
+      }
+
     }
   }
 }' ${locTMP}mapped-reads_to_TEs.paf >${locTMP}flanking-regions.bed
@@ -129,7 +153,7 @@ awk -v FS="\n" -v RS="\n\n" -v OFS="\t" -v ORS="\n\n" '{
 }' ${HUBdir}/dm6/trackDb.txt >${HUBdir}/dm6/trackDb.tmp
 mv ${HUBdir}/dm6/trackDb.tmp ${HUBdir}/dm6/trackDb.txt
 
-printf "track flanking-regions\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowToDraw 10000000\nvisibility squish\nbigDataUrl ${HTTP}${GENO}/minTE_${minTEsize}/hub/dm6/flanking-regions.bam\nshortLabel flanking-regions\nlongLabel upstream and downstream 2kb of TE insertions in reads\nparent mappedRAW\n\n" >>${HUBdir}/dm6/trackDb.txt
+printf "track flanking-regions\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowToDraw 10000000\nvisibility squish\nbigDataUrl ${HTTP}${GENO}/minTE_${minTEsize}/hub/dm6/flanking-regions.bam\nshortLabel ${GENO}_flanking-regions\nlongLabel ${GENO} upstream and downstream 2kb of TE insertions in reads\nparent flankingRegions-raw\n\n" >>${HUBdir}/dm6/trackDb.txt
 
 ###################################################################################################
 PROCESSED_TIME=$(echo -e $(date "+%s") "$TIME" | mawk '{ print ($1-$2)/60 }')
