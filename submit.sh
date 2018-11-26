@@ -18,6 +18,7 @@ usage() {
       -D  sed debug mode - does not trigger git commit
       -A  analyze all libraries for genotype
       -F  force delete everything before restarting the script
+      -H  force re-generation of the hub
 EOF
 }
 
@@ -25,8 +26,9 @@ COMPUTING=C
 DEBUG=N
 ALL=
 FORCE=
+FORCEhub=
 
-while getopts ÒhCDAF,Ó OPTION; do
+while getopts ÒhCDAFH,Ó OPTION; do
 	case $OPTION in
 	h)
 		usage
@@ -44,6 +46,9 @@ while getopts ÒhCDAF,Ó OPTION; do
 	F)
 		FORCE=Y
 		;;
+	H)
+		FORCEhub=Y
+		;;
 	?)
 		usage
 		exit
@@ -53,7 +58,7 @@ done
 
 ###################################################################################################
 #supply genotype
-GENO="wtOSC"
+GENO="flyGSC"
 
 #Name of genome to assembly run (as determined in the assembly pipeline)
 minTEsize=500
@@ -65,12 +70,13 @@ TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/TE_ann
 
 #location of the reference fasta file
 refFASTA="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/genome_no-Mito_excl-Y.fa"
+chromLENGTH="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/chrom.sizes"
 
 #location of the raw-data (top folder containing all runs)
 RAW="/groups/brennecke/handler/nanopore/"
 
 #supply basecall version of data for polishing
-BCversion="ALBACORE_2.3.1"
+BCversion="ALBACORE_2.3.3"
 
 #path to open-directory
 OPEN="/groups/brennecke/www/tmp/dominik_XA12B/nanopore/TE_insertion_mapping/"
@@ -106,7 +112,7 @@ mkdir -p $SINGULARITYdir
 ###################################################################################################
 #preset scripts
 
-#determine script-location
+#determine script-location$
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
 	DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
@@ -137,6 +143,7 @@ singularity pull --name filtlong.img shub://dominik-handler/AP_singu:filtlong
 singularity pull --name minimap2.img shub://dominik-handler/AP_singu:minimap2
 singularity pull --name samtools.img shub://dominik-handler/AP_singu:samtools
 singularity pull --name ngmlr.img shub://dominik-handler/AP_singu:ngmlr
+singularity pull --name kentutils.img shub://dominik-handler/AP_singu:kentutils
 
 ###################################################################################################
 #report settings and initiate log-files
@@ -261,14 +268,14 @@ cd $LOG
 subRUNs=$(echo $RUNs | tr ' ' '\t' | tr '\t' '~')
 
 COMMAND="${SCRIPTdir}/mTE_${minTEsize}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP}"
+VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},RAW=${RAW},LOG=${LOG},BCversion=${BCversion},subRUNs=${subRUNs},minTEsize=${minTEsize},refFASTA=${refFASTA},GENO=${GENO},HTTP=${HTTP},chromLENGTH=${chromLENGTH},TEconsensus=${TEconsensus},FORCEhub=${FORCEhub}"
 
 module load slurm/17.02.7
 echo computing $COMPUTING
 if [[ $COMPUTING == C ]]; then
 	sbatch "$COMMAND" $VARI
 else
-	if [[ -z ${SLURM_CPUS_PER_TASK+x} ]]; then
+	if [[ -z ${SLURM_JOB_ID+x} ]]; then
 		srun --cpus-per-task=10 --mem-per-cpu=5g --qos=short $COMMAND ${VARI}
 	else
 		$COMMAND ${VARI}
