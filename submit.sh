@@ -63,6 +63,9 @@ GENO="flyGSC"
 #Name of genome to assembly run (as determined in the assembly pipeline)
 minTEsize=500
 
+#NAME addition
+NAMEaddition="ngmlr"
+
 #location of TE consensus file
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dm6/TE_annot_new_WO_DUST.fa"
 
@@ -94,8 +97,14 @@ DATE_OF_DAY=$(date +%F)
 FULL_DATE=$(date)
 #DATE_OF_DAY=2017-02-14
 
-OPENdir="${OPEN}${GENO}/minTE_${minTEsize}/"
-TMPdir="${TMP}${GENO}/minTE_${minTEsize}/"
+if [[ -z $NAMEaddition ]]; then
+  NAME=minTE_${minTEsize}
+else
+  NAME=minTE_${minTEsize}_$NAMEaddition
+fi
+
+OPENdir="${OPEN}${GENO}/${NAME}/"
+TMPdir="${TMP}${GENO}/${NAME}/"
 SINGULARITYdir=${TMPdir}singu/
 
 if [[ $FORCE == Y ]]; then

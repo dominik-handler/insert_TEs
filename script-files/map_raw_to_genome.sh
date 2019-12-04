@@ -40,13 +40,13 @@ echo $CORES cores
 
 
 #---------------------------------------------------------------------------------------------
-# #mapping with default settings
-# ${SINGULARITYdir}minimap2.img -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE | 
-# ${SINGULARITYdir}samtools.img view -bS - |
-# ${SINGULARITYdir}samtools.img sort -o ${locTMP}mapped-reads_default.bam -@ $CORES
+#mapping with default settings
+${SINGULARITYdir}minimap2.img -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE | 
+${SINGULARITYdir}samtools.img view -bS - |
+${SINGULARITYdir}samtools.img sort -o ${locTMP}mapped-reads_default.bam -@ $CORES
 
-# cp ${locTMP}mapped-reads_default.bam ${HUBdir}dm6/mapped-reads_default.bam
-# ${SINGULARITYdir}samtools.img index ${HUBdir}dm6/mapped-reads_default.bam
+cp ${locTMP}mapped-reads_default.bam ${HUBdir}dm6/mapped-reads_default.bam
+${SINGULARITYdir}samtools.img index ${HUBdir}dm6/mapped-reads_default.bam
 
 awk -v FS="\n" -v RS="\n\n" -v OFS="\t" -v ORS="\n\n" '{
 if($1 != "track RAW_default") print 
@@ -56,14 +56,14 @@ mv ${HUBdir}/dm6/trackDb.tmp ${HUBdir}/dm6/trackDb.txt
 
 printf "track RAW_default\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowToDraw 10000000\nvisibility squish\nbigDataUrl ${HTTP}${GENO}/minTE_${minTEsize}/hub/dm6/mapped-reads_default.bam\nshortLabel ${GENO} RAW mapping - default\nlongLabel ${GENO} mapping of raw reads mapped with default minimap2 settings\nparent mappedRAW\n\n" >>"${HUBdir}/dm6/trackDb.txt"
 
-# #---------------------------------------------------------------------------------------------
-# #mapping suppressing 2nd mappings
-# ${SINGULARITYdir}minimap2.img --secondary=no -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE | 
-# ${SINGULARITYdir}samtools.img view -bS - |
-# ${SINGULARITYdir}samtools.img sort -o ${locTMP}mapped-reads_no2nd.bam -@ $CORES
+#---------------------------------------------------------------------------------------------
+#mapping suppressing 2nd mappings
+${SINGULARITYdir}minimap2.img --secondary=no -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE | 
+${SINGULARITYdir}samtools.img view -bS - |
+${SINGULARITYdir}samtools.img sort -o ${locTMP}mapped-reads_no2nd.bam -@ $CORES
 
-# cp ${locTMP}mapped-reads_no2nd.bam ${HUBdir}dm6/mapped-reads_no2nd.bam
-# ${SINGULARITYdir}samtools.img index ${HUBdir}dm6/mapped-reads_no2nd.bam
+cp ${locTMP}mapped-reads_no2nd.bam ${HUBdir}dm6/mapped-reads_no2nd.bam
+${SINGULARITYdir}samtools.img index ${HUBdir}dm6/mapped-reads_no2nd.bam
 
 awk -v FS="\n" -v RS="\n\n" -v OFS="\t" -v ORS="\n\n" '{
 if($1 != "track RAW_no2nd") print 
@@ -78,7 +78,7 @@ printf "track RAW_no2nd\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowT
 cat ${chromLENGTH} | tr ' ' '\t' > ${locTMP}chrom.sizes
 
 ml bedtools/2.27.1-foss-2017a
-# bamToBed -i ${locTMP}mapped-reads_no2nd.bam -split  > ${locTMP}mapped-reads_no2nd.bed
+bamToBed -i ${locTMP}mapped-reads_no2nd.bam -split  > ${locTMP}mapped-reads_no2nd.bed
 sort --parallel=$SLURM_CPUS_PER_TASK -k1,1 -k2,2n ${locTMP}mapped-reads_no2nd.bed > ${locTMP}mapped-reads_no2nd-sort.bed
 
 #trimm of starting and last nucleotide for proper fraction calculation with end-tracks later on
@@ -100,7 +100,7 @@ printf "track full-coverage\ntype bigWig\nautoScale on\nvisibility full\nbigData
 
 
 #---------------------------------------------------------------------------------------------
-#generate bend-coverage
+#generate end-coverage
 for SITE in start end
 do
   ml bedtools/2.27.1-foss-2017a
@@ -125,7 +125,7 @@ do
   printf "track end-coverage_${SITE}\ntype bigWig\nautoScale on\nvisibility full\nbigDataUrl ${HTTP}${GENO}/minTE_${minTEsize}/hub/dm6/end-coverage_${SITE}.bw\nshortLabel ${GENO} ENDcoverage_${SITE}\nlongLabel ${GENO} coverage taking only read ${SITE} into consideration\nparent  coverage-tracks\n\n" >>"${HUBdir}/dm6/trackDb.txt"
   
   #---------------------------------------------------------------------------------------------
-  #generate %END read
+  #generate END read
   bedtools unionbedg -i ${locTMP}full-coverage.bg ${locTMP}end-coverage_${SITE}.bg  | 
     awk -v OFS="\t" '
     {

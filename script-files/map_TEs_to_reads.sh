@@ -142,7 +142,7 @@ bedtools getfasta -s -name -fi ${locTMP}reads.fa -bed ${locTMP}flanking-regions.
 
 #---------------------------------------------------------------------------------------------
 #map flanking regions to genome
-${SINGULARITYdir}minimap2.img -ax map-ont -t $CORES ${TMPdir}ref.mmi ${locTMP}flanking-regions.fa |
+${SINGULARITYdir}ngmlr.img -t $CORES -r ${TMPdir}ref_chr.fa -q ${locTMP}flanking-regions.fa |
 	${SINGULARITYdir}samtools.img view -bS - |
 	${SINGULARITYdir}samtools.img sort -o ${HUBdir}dm6/flanking-regions.bam -@ $CORES
 
