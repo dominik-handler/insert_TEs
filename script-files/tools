@@ -1,0 +1,17 @@
+#preload all aliases
+#set -a to automatically export all functions
+set -a
+
+NanoPlot() { singularity exec ${SINGULARITYdir}MARVEL.simg NanoPlot "$@" ; }
+filtlong(){ singularity exec ${SINGULARITYdir}MARVEL.simg filtlong "$@" ; }
+parallel(){ singularity exec ${SINGULARITYdir}MARVEL.simg parallel "$@" ; }
+
+
+seqkit() { singularity exec ${SINGULARITYdir}APmaster.simg seqkit "$@" ; }
+mawk() { singularity exec ${SINGULARITYdir}APmaster.simg mawk "$@" ; }
+samtools() { singularity exec ${SINGULARITYdir}APmaster.simg samtools "$@" ; }
+bedGraphToBigWig() { singularity exec ${SINGULARITYdir}APmaster.simg bedGraphToBigWig "$@" ; }
+bedtools() { singularity exec ${SINGULARITYdir}APmaster.simg bedtools "$@" ; }
+minimap2() { singularity exec ${SINGULARITYdir}minimap2.simg minimap2 "$@" ; }
+
+set +a

@@ -19,6 +19,10 @@ usage() {
             [default is name of fasta-file used as assembly-fasta]
       -n  nanopore reads fasta
       -m  minimum detected TE fragment size [ default=500 ]
+      -g  maximum gap between TE mappings for merging them [ default=100 ]
+      -b  size of flanking regions to be mapped [ default=1000 ]
+      -a  path to the hub-folder containing the hub.txt file
+            e.g. "/groups/brennecke/www/tmp/dominik_XA12B/nanopore/assembly/wtOSC/GUPPY_FLIP_2.3.5+53a111f_V19-MARVEL-100xCoverage_QualByIllumina/assembly/12k-Overlap_25Q_2Repeat/purge_haplotigs/polish_purged_12k_25Q_2Rep_V19/6xracon+medaka_new//annotate-assembly/UCSC/"
       -T  location of the TE consensus file
             [default="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"]
       -O  supply output folder
@@ -35,8 +39,11 @@ EOF
 
 assemblyFASTA=
 assemblyNAME=
-nanoporeFASTA=
+nanoporeFASTQ=
+ASSEMBLYhub=
 minTE=500
+TEgap=100
+blockSIZE=1000
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"
 OPENdir=
 TMPdir="/scratch/brennecke/handler/nanopore/map-TEs/"
@@ -46,7 +53,7 @@ ALL=
 FORCE=
 FORCEhub=
 
-while getopts ÒhA:N:n:m:T:O:t:CDAFH,Ó OPTION; do
+while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDAFH,Ó OPTION; do
   case $OPTION in
   h)
     usage
@@ -59,10 +66,19 @@ while getopts ÒhA:N:n:m:T:O:t:CDAFH,Ó OPTION; do
     assemblyNAME=$OPTARG
     ;;
   n)
-    nanoporeFASTA=$OPTARG
+    nanoporeFASTQ=$OPTARG
+    ;;
+  a)
+    ASSEMBLYhub=$OPTARG
     ;;
   m)
     minTE=$OPTARG
+    ;;
+  g)
+    TEgap=$OPTARG
+    ;;
+  b)
+    blockSIZE=$OPTARG
     ;;
   T)
     TEconsensus=$OPTARG
@@ -112,11 +128,20 @@ if [[ -z $assemblyNAME ]]; then
   assemblyNAME=$(basename $assemblyFASTA)
 fi
 
-#test nanoporeFASTA
-if [[ ! -f $nanoporeFASTA ]]; then
+#test nanoporeFASTQ
+if [[ ! -f $nanoporeFASTQ ]]; then
   printf "
   please supply valid path to nanopore read fasta file
-  the supplied file $nanoporeFASTA does not exist
+  the supplied file $nanoporeFASTQ does not exist
+  \n"
+  exit
+fi
+
+#test TE consensus file
+if [[ ! -d $ASSEMBLYhub ]]; then
+  printf "
+  please supply valid path to a hub.txt file for the current genome
+  the supplied file $ASSEMBLYhub does not exist
   \n"
   exit
 fi
@@ -187,10 +212,10 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-singularity pull --name filtlong.simg shub://dominik-handler/AP_singu:filtlong
+singularity pull --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
+#singularity pull --name R.simg shub://dominik-handler/AP_singu2:r@55415f9eb398dc47af6987eab2aa1e89f1e4aee2
+singularity pull --name MARVEL.simg shub://dominik-handler/AP_singu:marvel@0e1e72c7a3f6299df1f9db8101e804cd080c9bf4
 singularity pull --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
-singularity pull --name samtools.simg shub://dominik-handler/AP_singu:samtools
-singularity pull --name kentutils.simg shub://dominik-handler/AP_singu:kentutils
 
 ###################################################################################################
 #report settings and initiate log-files
@@ -237,13 +262,13 @@ TIME="$(date "+%s")"
 printf "
 assemblyFASTA=$assemblyFASTA
 assemblyNAME=$assemblyNAME
-nanoporeFASTA=$nanoporeFASTA
+nanoporeFASTQ=$nanoporeFASTQ
 TEconsensus=$TEconsensus
 minTE=$minTE
 OPENdir=$OPENdir
 TMPdir=$TMPdir
 ">>${OPENdir}log.txt
-exit
+
 ###################################################################################################
 #submit main-run script
 LOG=${OPENdir}/LOGs/
@@ -251,8 +276,8 @@ rm -rf ${LOG}/*
 mkdir -p ${LOG}
 cd $LOG
 
-COMMAND="${SCRIPTdir}/mTE_${minTEsize}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTA=${nanoporeFASTA},TEconsensus=${TEconsensus},minTE=${minTE}"
+COMMAND="${SCRIPTdir}/mTE_${assemblyNAME}_${minTE}"
+VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTQ=${nanoporeFASTQ},ASSEMBLYhub=${ASSEMBLYhub},TEconsensus=${TEconsensus},minTE=${minTE},TEgap=${TEgap},blockSIZE=${blockSIZE}"
 
 if [[ $COMPUTING == C ]]; then
   sbatch "$COMMAND" $VARI

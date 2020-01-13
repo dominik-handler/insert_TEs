@@ -19,12 +19,17 @@ TIME=$(date "+%s")
   printf "start of processing \n\n"> "${OPENdir}time-log.txt"
 
 ###################################################################################################
+#setup-phase
+
+source ${SCRIPTdir}tools
+
+###################################################################################################
 
 
 if [[ $STEP == filtered ]] || [[ $STEP == raw ]]
 then
   mkdir -p ${OPENdir}prepare_reads/NanoPlot-${STEP}
-  ${SINGULARITYdir}NanoPlot.img -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}prepare_reads/NanoPlot-${STEP} --format png --fastq $INFILE  
+  NanoPlot -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}prepare_reads/NanoPlot-${STEP} --format png --fastq $INFILE  
 fi
 
 
