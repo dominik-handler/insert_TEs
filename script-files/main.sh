@@ -76,24 +76,18 @@ fi
 ###################################################################################################
 #prepare input nanopore reads
 
-if [[ ! -f ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  filtlong --mean_q_weight 10 --target_bases 5000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
+  filtlong --mean_q_weight 10 --target_bases 6000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+
+  COMMAND="${SCRIPTdir}NanoPlot.sh"
+  VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
+  sbatch $COMMAND ${VARI}
 fi
 
-#@ COMMAND="${SCRIPTdir}NanoPlot.sh"
-#@ VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
-
-#@ if [[ $COMPUTING == C ]]; then
-#@   sbatch $COMMAND ${VARI}
-#@ else
-#@   #Simulate arrayID by adding it manually to VARI
-#@   srun --cpus-per-task=5 --qos=short $COMMAND ${VARI}
-#@ fi
-
-#@ ###################################################################################################
-#@ ###################################################################################################
-#@ ###################################################################################################
-#@ #map reads against the genome using minimap2
+###################################################################################################
+###################################################################################################
+###################################################################################################
+#map reads against the genome using minimap2
 INFILE=${TMPdir}reads.fastq
 
 #@ #! remove head to allow processing of full files
@@ -105,14 +99,13 @@ INFILE=${TMPdir}reads.fastq
 
 #---------------------------------------------------------------------------------------------
 #create minimap2 index
-if [[ ! -f ${TMPdir}ref.mmi ]]; then
+if [[ ! -s ${TMPdir}ref.mmi ]]; then
   ${SINGULARITYdir}minimap2.simg minimap2 -x map-ont -d ${TMPdir}ref.mmi ${assemblyFASTA}
   seqkit fx2tab --length -n ${assemblyFASTA} | awk -v OFS="\t" '{print $1,$2}' |
     LC_COLLATE=C sort -k1,1 >${TMPdir}chrom.size
-
 fi
 
-#@ #@ #---------------------------------------------------------------------------------------------
+#@ #---------------------------------------------------------------------------------------------
 #@ #map and generate raw tracks
 #@ COMMAND="${SCRIPTdir}map_raw_to_genome.sh"
 #@ VARI="${VARI},INFILE=$INFILE"

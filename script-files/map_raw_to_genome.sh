@@ -38,35 +38,35 @@ mkdir -p ${locTMP}
 CORES=$(echo $(($SLURM_CPUS_PER_TASK - 1)))
 echo $CORES cores
 
-#@ #---------------------------------------------------------------------------------------------
-#@ #mapping with default settings
-#@ ${SINGULARITYdir}minimap2.simg minimap2 -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE |
-#@ samtools view -bS - |
-#@ samtools sort -o ${locTMP}mapped-reads_default.bam -@ $CORES
+#---------------------------------------------------------------------------------------------
+#mapping with default settings
+${SINGULARITYdir}minimap2.simg minimap2 -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE |
+samtools view -bS - |
+samtools sort -o ${locTMP}mapped-reads_default.bam -@ $CORES
 
-#@ cp ${locTMP}mapped-reads_default.bam ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam
-#@ samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam
+cp ${locTMP}mapped-reads_default.bam ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam
+samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam
 
-#@ #---------------------------------------------------------------------------------------------
-#@ #filtering out secondary and hybrid alignments
+#---------------------------------------------------------------------------------------------
+#filtering out secondary and hybrid alignments
 
-#@ samtools view -h -F0x900 ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam |
-#@   samtools view -bS > ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd_noChim.bam
+samtools view -h -F0x900 ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_default.bam |
+  samtools view -bS > ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd_noChim.bam
 
-#@ samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd_noChim.bam
-#@ #---------------------------------------------------------------------------------------------
-#@ #mapping suppressing 2nd mappings
-#@ ${SINGULARITYdir}minimap2.simg minimap2 --secondary=no -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE |
-#@ samtools view -bS - |
-#@ samtools sort -o ${locTMP}mapped-reads_no2nd.bam -@ $CORES
+samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd_noChim.bam
+#---------------------------------------------------------------------------------------------
+#mapping suppressing 2nd mappings
+${SINGULARITYdir}minimap2.simg minimap2 --secondary=no -ax map-ont -t $CORES ${TMPdir}ref.mmi $INFILE |
+samtools view -bS - |
+samtools sort -o ${locTMP}mapped-reads_no2nd.bam -@ $CORES
 
-#@ cp ${locTMP}mapped-reads_no2nd.bam ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd.bam
-#@ samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd.bam
+cp ${locTMP}mapped-reads_no2nd.bam ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd.bam
+samtools index ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/mapped-reads_no2nd.bam
 
-#@ #do not continue until file is unblocked by other process
-#@ while [[ -f ${ASSEMBLYhub}wait.txt ]]; do
-#@   sleep 10s
-#@ done
+#do not continue until file is unblocked by other process
+while [[ -f ${ASSEMBLYhub}wait.txt ]]; do
+  sleep 10s
+done
 
 #block hub for other processes
 touch ${ASSEMBLYhub}wait.txt

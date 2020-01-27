@@ -19,7 +19,8 @@ echo $HOST
 #check if host is piwi and process variables accordingly
 VARI=$(echo "$1" | sed 's/,/\t/g;s/"//g')
 eval "$VARI"
-
+echo "$1" | sed 's/,/\n/g;s/"//g'
+exit
 if [[ $VARI == *"COMPUTING=C"* ]]; then
   echo ${JOB_ID+x} >>"${TMPdir}jobIDs.txt"
 fi
@@ -301,6 +302,8 @@ echo $CORES cores
 #@ printf "track noTEpresent_flanking-regions\ntype bam\nbamColorMode strand\nshowNames on\nmaxWindowToDraw 10000000\nvisibility squish\nbigDataUrl map-TEs/mapped_noTEpresent.filtered.bam\nshortLabel noTEpresent_flanking-regions\nlongLabel  upstream and downstream 2kb of TE insertions in reads filtered for TEs present in the genome\ngroup map-TEs\n\n" >>${ASSEMBLYhub}${ASSEMBLYversion}/trackDb.txt
 
 #@ rm -rf ${ASSEMBLYhub}wait.txt
+
+
 
 ###################################################################################################
 #filter end-peaks for TE overlapping ones

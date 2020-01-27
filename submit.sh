@@ -137,7 +137,7 @@ if [[ ! -f $nanoporeFASTQ ]]; then
   exit
 fi
 
-#test TE consensus file
+#test Hub file
 if [[ ! -d $ASSEMBLYhub ]]; then
   printf "
   please supply valid path to a hub.txt file for the current genome
@@ -212,10 +212,10 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-singularity pull --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
+singularity pull --disable-cache  --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
 #singularity pull --name R.simg shub://dominik-handler/AP_singu2:r@55415f9eb398dc47af6987eab2aa1e89f1e4aee2
-singularity pull --name MARVEL.simg shub://dominik-handler/AP_singu:marvel@0e1e72c7a3f6299df1f9db8101e804cd080c9bf4
-singularity pull --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
+singularity pull --disable-cache  --name MARVEL.simg shub://dominik-handler/AP_singu:marvel
+singularity pull --disable-cache  --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
 
 ###################################################################################################
 #report settings and initiate log-files
