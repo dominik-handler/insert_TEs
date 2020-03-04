@@ -216,6 +216,7 @@ singularity pull --disable-cache  --name APmaster.simg shub://dominik-handler/AP
 #singularity pull --name R.simg shub://dominik-handler/AP_singu2:r@55415f9eb398dc47af6987eab2aa1e89f1e4aee2
 singularity pull --disable-cache  --name MARVEL.simg shub://dominik-handler/AP_singu:marvel
 singularity pull --disable-cache  --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
+singularity pull --disable-cache --name TGS-GapCloser.simg shub://singularity.vbc.ac.at/brenneckelab/TGS-GapCloser:master
 
 ###################################################################################################
 #report settings and initiate log-files

@@ -11,7 +11,8 @@ seqkit() { singularity exec ${SINGULARITYdir}APmaster.simg seqkit "$@" ; }
 mawk() { singularity exec ${SINGULARITYdir}APmaster.simg mawk "$@" ; }
 samtools() { singularity exec ${SINGULARITYdir}APmaster.simg samtools "$@" ; }
 bedGraphToBigWig() { singularity exec ${SINGULARITYdir}APmaster.simg bedGraphToBigWig "$@" ; }
+bedToBigBed() { singularity exec ${SINGULARITYdir}APmaster.simg bedToBigBed "$@" ; }
 bedtools() { singularity exec ${SINGULARITYdir}APmaster.simg bedtools "$@" ; }
 minimap2() { singularity exec ${SINGULARITYdir}minimap2.simg minimap2 "$@" ; }
-
+TGS-GapCloser() { singularity exec ${SINGULARITYdir}TGS-GapCloser.simg /install/TGS-GapCloser/TGS-GapCloser.sh "$@"; }
 set +a
