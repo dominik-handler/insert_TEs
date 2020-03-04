@@ -31,7 +31,6 @@ usage() {
             [default="/scratch/brennecke/handler/nanopore/map-TEs/"]
       -C  set flag for local processing (use only if multiple cores available)
       -D  sed debug mode - does not trigger git commit
-      -A  analyze all libraries for genotype
       -F  force delete everything before restarting the script
       -H  force re-generation of the hub
 EOF
@@ -53,7 +52,7 @@ ALL=
 FORCE=
 FORCEhub=
 
-while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDAFH,Ó OPTION; do
+while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
   case $OPTION in
   h)
     usage
@@ -94,9 +93,6 @@ while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDAFH,Ó OPTION; do
     ;;
   D)
     DEBUG=Y
-    ;;
-  A)
-    ALL=A
     ;;
   F)
     FORCE=Y
@@ -172,15 +168,17 @@ fi
 ###################################################################################################
 #variable-setup
 
-OPENdir=${OPENdir}${assemblyNAME}_${minTE}/
-TMPdir="${TMPdir}${assemblyNAME}_${minTE}/"
+OPENdir=${OPENdir}TEintegration_MIN=${minTE}_$assemblyNAME/
+TMPdir=${TMPdir}TEintegration_MIN=${minTE}_$assemblyNAME/
 SINGULARITYdir=${TMPdir}singu/
 
+#wipe directories completely if clean restart requested
 if [[ $FORCE == Y ]]; then
   rm -rf $OPENdir
   rm -rf $TMPdir
 fi
 
+#create required directories
 mkdir -p $OPENdir
 mkdir -p $TMPdir
 mkdir -p $SINGULARITYdir
@@ -215,8 +213,10 @@ cd ${SINGULARITYdir}
 singularity pull --disable-cache  --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
 #singularity pull --name R.simg shub://dominik-handler/AP_singu2:r@55415f9eb398dc47af6987eab2aa1e89f1e4aee2
 singularity pull --disable-cache  --name MARVEL.simg shub://dominik-handler/AP_singu:marvel
-singularity pull --disable-cache  --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
-singularity pull --disable-cache --name TGS-GapCloser.simg shub://singularity.vbc.ac.at/brenneckelab/TGS-GapCloser:master
+singularity pull --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
+singularity pull --name racon.simg shub://dominik-handler/AP_singu:racon
+singularity pull --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:v2.7
+singularity pull --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:inclLocale
 
 ###################################################################################################
 #report settings and initiate log-files
