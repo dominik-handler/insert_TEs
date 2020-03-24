@@ -1,38 +1,43 @@
 #!/usr/bin/bash
 
-#SBATCH --cpus-per-task=1
-#SBATCH --mem-per-cpu=2g
+#SBATCH --cpus-per-task=10
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
+#SBATCH --time=24:00:00
 #SBATCH --qos=medium
-#SBATCH --time=12:00:00
+#SBATCH --mem=40g
 
 hostname
 
 set -u
-
 ###################################################################################################
 #extract variables
 VARI=$1
 splitVARI=$(echo "$1" | sed 's/,/\t/g;s/"//g')
-
 eval "$splitVARI"
-echo "$1" | sed 's/,/\n/g;s/"//g'
+echo $1 | tr ',' '\n'
 
-#initiate time variables
-DATE=$(date)
 TIME=$(date "+%s")
-TIMEx=$TIME
+source ${SCRIPTdir}tools
+LC_ALL=C
 
-#print starting comment to time-log
-printf "start of processing \n\n" >${OPENdir}time-log.txt
+printf "start of pipeline\n\n" >${OPENdir}time-log.txt
 
 ###################################################################################################
 #setup-phase
 
+TMPdirRAW=$TMPdir
+
+#load tools
 source ${SCRIPTdir}tools
 
+#define thread-variable
+THREADS=$(($SLURM_CPUS_PER_TASK * 2))
+
+###################################################################################################
 #preset hub
+
+#extract name used for assembly
 ASSEMBLYversion=$(cat ${ASSEMBLYhub}hub.txt | head -n 1 | awk '{ print $NF}')
 VARI="${VARI},ASSEMBLYversion=${ASSEMBLYversion}"
 
@@ -77,11 +82,14 @@ fi
 #prepare input nanopore reads
 
 if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  filtlong --mean_q_weight 10 --target_bases 6000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+  #@   filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
-  COMMAND="${SCRIPTdir}NanoPlot.sh"
-  VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
-  sbatch $COMMAND ${VARI}
+  #copy over reads used for scaffolding
+  cp $nanoporeFASTQ ${TMPdir}reads.fastq
+
+#@   COMMAND="${SCRIPTdir}NanoPlot.sh"
+#@   VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
+#@   sbatch $COMMAND ${VARI}
 fi
 
 ###################################################################################################
@@ -100,10 +108,29 @@ INFILE=${TMPdir}reads.fastq
 #---------------------------------------------------------------------------------------------
 #create minimap2 index
 if [[ ! -s ${TMPdir}ref.mmi ]]; then
-  ${SINGULARITYdir}minimap2.simg minimap2 -x map-ont -d ${TMPdir}ref.mmi ${assemblyFASTA}
+  minimap2 -x map-ont -t $THREADS -d ${TMPdir}ref.mmi ${assemblyFASTA}
   seqkit fx2tab --length -n ${assemblyFASTA} | awk -v OFS="\t" '{print $1,$2}' |
     LC_COLLATE=C sort -k1,1 >${TMPdir}chrom.size
 fi
+
+###################################################################################################
+#map TEs to reads and generate flanking regions
+COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
+VARI="${VARI},INFILE=$INFILE"
+
+if [[ $COMPUTING == C ]]; then
+  sbatch $COMMAND ${VARI}
+else
+  $COMMAND ${VARI}
+fi
+
+exit
+###################################################################################################
+###################################################################################################
+###################################################################################################
+###################################################################################################
+###################################################################################################
+###################################################################################################
 
 #@ #---------------------------------------------------------------------------------------------
 #@ #map and generate raw tracks
@@ -115,21 +142,3 @@ fi
 #@ else
 #@   $COMMAND ${VARI}
 #@ fi
-
-###################################################################################################
-#map TEs to reads and generate flanking regions
-COMMAND="${SCRIPTdir}map_TEs_to_reads.sh"
-VARI="${VARI},INFILE=$INFILE"
-
-if [[ $COMPUTING == C ]]; then
-  sbatch $COMMAND ${VARI}
-else
-  $COMMAND ${VARI}
-fi
-
-###################################################################################################
-###################################################################################################
-###################################################################################################
-###################################################################################################
-###################################################################################################
-###################################################################################################

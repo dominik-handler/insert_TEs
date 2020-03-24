@@ -41,7 +41,7 @@ assemblyNAME=
 nanoporeFASTQ=
 ASSEMBLYhub=
 minTE=500
-TEgap=100
+TEgap=500
 blockSIZE=1000
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"
 OPENdir=
@@ -210,13 +210,15 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-singularity pull --disable-cache  --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
-#singularity pull --name R.simg shub://dominik-handler/AP_singu2:r@55415f9eb398dc47af6987eab2aa1e89f1e4aee2
-singularity pull --disable-cache  --name MARVEL.simg shub://dominik-handler/AP_singu:marvel
-singularity pull --name minimap2.simg shub://dominik-handler/AP_singu:minimap2
-singularity pull --name racon.simg shub://dominik-handler/AP_singu:racon
-singularity pull --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:v2.7
-singularity pull --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:inclLocale
+#from public
+singularity pull --disable-cache --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
+
+#from internal 
+singularity pull --disable-cache --name MARVEL.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:master
+singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:master
+#singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
+#singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
+#singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 
 ###################################################################################################
 #report settings and initiate log-files
