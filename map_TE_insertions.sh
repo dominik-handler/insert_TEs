@@ -216,9 +216,9 @@ singularity pull --disable-cache --name APmaster.simg shub://dominik-handler/AP_
 #from internal 
 singularity pull --disable-cache --name MARVEL.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:master
 singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:master
-#singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
+singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
 #singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
-#singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
+singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 
 ###################################################################################################
 #report settings and initiate log-files
