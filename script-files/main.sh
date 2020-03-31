@@ -113,16 +113,16 @@ if [[ ! -s ${TMPdir}ref.mmi ]]; then
     LC_COLLATE=C sort -k1,1 >${TMPdir}chrom.size
 fi
 
-#@ ###################################################################################################
-#@ #map TEs to reads and generate flanking regions
-#@ COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
-#@ VARI="${VARI},INFILE=$INFILE"
+###################################################################################################
+#map TEs to reads and generate flanking regions
+COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
+VARI="${VARI},INFILE=$INFILE"
 
-#@ if [[ $COMPUTING == C ]]; then
-#@   sbatch $COMMAND ${VARI}
-#@ else
-#@   $COMMAND ${VARI}
-#@ fi
+if [[ $COMPUTING == C ]]; then
+  sbatch $COMMAND ${VARI}
+else
+  $COMMAND ${VARI}
+fi
 
 ###################################################################################################
 #insert TEs into the genome

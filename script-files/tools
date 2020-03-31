@@ -6,6 +6,10 @@ NanoPlot() { singularity exec ${SINGULARITYdir}MARVEL.simg NanoPlot "$@" ; }
 filtlong(){ singularity exec ${SINGULARITYdir}MARVEL.simg filtlong "$@" ; }
 parallel(){ singularity exec ${SINGULARITYdir}MARVEL.simg parallel "$@" ; }
 
+#tools in sniffles
+ngmlr() { singularity exec ${SINGULARITYdir}sniffles.simg ngmlr "$@" ; }
+sniffles() { singularity exec ${SINGULARITYdir}sniffles.simg sniffles "$@" ; }
+
 
 seqkit() { singularity exec ${SINGULARITYdir}APmaster.simg seqkit "$@" ; }
 mawk() { singularity exec ${SINGULARITYdir}APmaster.simg mawk "$@" ; }

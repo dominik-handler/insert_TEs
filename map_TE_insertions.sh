@@ -219,6 +219,7 @@ singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.
 singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
 #singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
 singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
+singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
 
 ###################################################################################################
 #report settings and initiate log-files

@@ -42,6 +42,17 @@ echo $locTMP
 ###################################################################################################
 #identify and characterize TEs in reads
 
+minimap2 -ax map-ont --MD -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
+  samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
+
+
+#analyze mappings with sniffles
+sniffles -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf
+
+awk -v OFS="\t" '{ if(length($5)>250 && $0~"INS" ) print }' ${locTMP}output.vcf | wc -l 
+
+
+exit
 #---------------------------------------------------------------------------------------------
 #create minimap2 index
 if [[ ! -f ${locTMP}reads.mmi ]]; then
