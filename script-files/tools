@@ -11,12 +11,12 @@ ngmlr() { singularity exec ${SINGULARITYdir}sniffles.simg ngmlr "$@" ; }
 sniffles() { singularity exec ${SINGULARITYdir}sniffles.simg sniffles "$@" ; }
 
 
-seqkit() { singularity exec ${SINGULARITYdir}APmaster.simg seqkit "$@" ; }
-mawk() { singularity exec ${SINGULARITYdir}APmaster.simg mawk "$@" ; }
-samtools() { singularity exec ${SINGULARITYdir}APmaster.simg samtools "$@" ; }
-bedGraphToBigWig() { singularity exec ${SINGULARITYdir}APmaster.simg bedGraphToBigWig "$@" ; }
-bedToBigBed() { singularity exec ${SINGULARITYdir}APmaster.simg bedToBigBed "$@" ; }
-bedtools() { singularity exec ${SINGULARITYdir}APmaster.simg bedtools "$@" ; }
+seqkit() { singularity exec ${SINGULARITYdir}basicTools.simg seqkit "$@" ; }
+mawk() { singularity exec ${SINGULARITYdir}basicTools.simg mawk "$@" ; }
+samtools() { singularity exec ${SINGULARITYdir}basicTools.simg samtools "$@" ; }
+bedGraphToBigWig() { singularity exec ${SINGULARITYdir}basicTools.simg bedGraphToBigWig "$@" ; }
+bedToBigBed() { singularity exec ${SINGULARITYdir}basicTools.simg bedToBigBed "$@" ; }
+bedtools() { singularity exec ${SINGULARITYdir}basicTools.simg bedtools "$@" ; }
 minimap2() { singularity exec ${SINGULARITYdir}minimap2.simg minimap2 "$@" ; }
 TGS-GapCloser() { singularity exec ${SINGULARITYdir}TGS-GapCloser.simg /install/TGS-GapCloser/TGS-GapCloser.sh "$@"; }
 flye() { singularity exec ${SINGULARITYdir}flye.simg flye "$@" ; }

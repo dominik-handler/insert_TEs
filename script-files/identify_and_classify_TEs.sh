@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH --cpus-per-task=20
-#SBATCH --mem=20g
+#SBATCH --mem=60g
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
 #SBATCH --qos=short

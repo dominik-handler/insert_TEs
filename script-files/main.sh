@@ -83,10 +83,10 @@ fi
 #prepare input nanopore reads
 
 if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+  #@ filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
-  cp $nanoporeFASTQ ${TMPdir}reads.fastq
+  scp $nanoporeFASTQ ${TMPdir}reads.fastq
 
   COMMAND="${SCRIPTdir}NanoPlot.sh"
   VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
@@ -120,7 +120,7 @@ COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
 if [[ $COMPUTING == C ]]; then
-  sbatch $COMMAND ${VARI}
+  sbatch --wait $COMMAND ${VARI}
 else
   $COMMAND ${VARI}
 fi
@@ -131,7 +131,7 @@ COMMAND="${SCRIPTdir}insertTEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
 if [[ $COMPUTING == C ]]; then
-  sbatch $COMMAND ${VARI}
+  sbatch --wait $COMMAND ${VARI}
 else
   $COMMAND ${VARI} &>${LOG}insertTEs.log
 fi
