@@ -15,9 +15,12 @@ usage() {
   OPTIONS:
       -h  Show this message
       -A  assembly fasta file
+      -V  genome assembly version
       -N  assembly name
             [default is name of fasta-file used as assembly-fasta]
-      -n  nanopore reads fasta
+      -n  nanopore reads fastq
+          any fastq file from the previous steps would be sufficient
+          I mostly use the one from polishing
       -m  minimum detected TE fragment size [ default=500 ]
       -g  maximum gap between TE mappings for merging them [ default=100 ]
       -b  size of flanking regions to be mapped [ default=1000 ]
@@ -37,6 +40,7 @@ EOF
 }
 
 assemblyFASTA=
+assemblyVERSION=
 assemblyNAME=
 nanoporeFASTQ=
 ASSEMBLYhub=
@@ -52,7 +56,7 @@ ALL=
 FORCE=
 FORCEhub=
 
-while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
+while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
   case $OPTION in
   h)
     usage
@@ -60,6 +64,9 @@ while getopts ÒhA:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
     ;;
   A)
     assemblyFASTA=$OPTARG
+    ;;
+  V)
+    assemblyVERSION=$OPTARG
     ;;
   N)
     assemblyNAME=$OPTARG
@@ -119,13 +126,21 @@ if [[ ! -f $assemblyFASTA ]]; then
   exit
 fi
 
+if [[ -z $assemblyVERSION ]]; then
+  #usage
+  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
+  printf "       Please provide assembly version in option V!\n"
+  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n"
+  exit
+fi
+
 #determine assemblyNAME from assemblyFASTA if no value supplied
 if [[ -z $assemblyNAME ]]; then
   assemblyNAME=$(basename $assemblyFASTA)
 fi
 
 #test nanoporeFASTQ
-if [[ ! -f $nanoporeFASTQ ]]; then
+if [[ ! -s $nanoporeFASTQ ]]; then
   printf "
   please supply valid path to nanopore read fasta file
   the supplied file $nanoporeFASTQ does not exist
@@ -168,9 +183,9 @@ fi
 ###################################################################################################
 #variable-setup
 
-OPENdir=${OPENdir}TEintegration_MIN=${minTE}_$assemblyNAME/
-TMPdir=${TMPdir}TEintegration_MIN=${minTE}_$assemblyNAME/
+OPENdir=${OPENdir}TEintegration_${assemblyVERSION}_$assemblyNAME/
 SINGULARITYdir=${TMPdir}singu/
+TMPdir=${TMPdir}TEintegration_${assemblyVERSION}_$assemblyNAME/
 
 #wipe directories completely if clean restart requested
 if [[ $FORCE == Y ]]; then
@@ -210,16 +225,13 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-#from public
-singularity pull --disable-cache --name APmaster.simg shub://dominik-handler/AP_singu2:ap_master@8e97495c8625f02e85381a0d9dc158bc47dc25e2
-
-#from internal 
-singularity pull --disable-cache --name MARVEL.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:master
-singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:master
+singularity pull --disable-cache --name MARVEL.simg minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:V22-GENOMEversion
+singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:V22-GENOMEversion
 singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
 #singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
 singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
+singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:V22-GENOMEversion
 
 ###################################################################################################
 #report settings and initiate log-files
@@ -265,6 +277,7 @@ TIME="$(date "+%s")"
 #report settings to log
 printf "
 assemblyFASTA=$assemblyFASTA
+assemblyVERSION=${assemblyVERSION}
 assemblyNAME=$assemblyNAME
 nanoporeFASTQ=$nanoporeFASTQ
 TEconsensus=$TEconsensus
@@ -281,7 +294,7 @@ mkdir -p ${LOG}
 cd $LOG
 
 COMMAND="${SCRIPTdir}/mTE_${assemblyNAME}_${minTE}"
-VARI="OPENdir=${OPENdir},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTQ=${nanoporeFASTQ},ASSEMBLYhub=${ASSEMBLYhub},TEconsensus=${TEconsensus},minTE=${minTE},TEgap=${TEgap},blockSIZE=${blockSIZE}"
+VARI="OPENdir=${OPENdir},assemblyVERSION=${assemblyVERSION},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTQ=${nanoporeFASTQ},ASSEMBLYhub=${ASSEMBLYhub},TEconsensus=${TEconsensus},minTE=${minTE},TEgap=${TEgap},blockSIZE=${blockSIZE}"
 
 if [[ $COMPUTING == C ]]; then
   sbatch "$COMMAND" $VARI

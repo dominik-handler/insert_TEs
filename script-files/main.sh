@@ -1,11 +1,11 @@
 #!/usr/bin/bash
 
-#SBATCH --cpus-per-task=10
+#SBATCH --cpus-per-task=2
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
 #SBATCH --time=24:00:00
 #SBATCH --qos=medium
-#SBATCH --mem=40g
+#SBATCH --mem=10g
 
 hostname
 
@@ -42,6 +42,7 @@ ASSEMBLYversion=$(cat ${ASSEMBLYhub}hub.txt | head -n 1 | awk '{ print $NF}')
 VARI="${VARI},ASSEMBLYversion=${ASSEMBLYversion}"
 
 #---------------------------------------------------------------------------------------------
+#prepare hub for visualization of TE related tracks
 if [[ ! -d ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/ || $FORCE == Y || $FORCEhub == Y ]]; then
 
   #do not continue until file is unblocked by other process
@@ -82,14 +83,14 @@ fi
 #prepare input nanopore reads
 
 if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  #@   filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+  filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
   cp $nanoporeFASTQ ${TMPdir}reads.fastq
 
-#@   COMMAND="${SCRIPTdir}NanoPlot.sh"
-#@   VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
-#@   sbatch $COMMAND ${VARI}
+  COMMAND="${SCRIPTdir}NanoPlot.sh"
+  VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
+  sbatch $COMMAND ${VARI}
 fi
 
 ###################################################################################################
@@ -132,9 +133,19 @@ VARI="${VARI},INFILE=$INFILE"
 if [[ $COMPUTING == C ]]; then
   sbatch $COMMAND ${VARI}
 else
-  $COMMAND ${VARI} &> ${LOG}insertTEs.log
+  $COMMAND ${VARI} &>${LOG}insertTEs.log
 fi
+
 ###################################################################################################
+###################################################################################################
+#run annotation script
+#start the annotation pipeline for the plished assembly
+COMMAND="/groups/brennecke/handler/scripts/nanopore/assembly-tools/annotate_assembly/annotate_assembly.sh -A ${OPENdir}assembly.TEfilled.fa -N ${assemblyVERSION}_TEinserted -r ${NANOPOREreads} -DH"
+echo $COMMAND
+eval $COMMAND
+
+
+exit
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

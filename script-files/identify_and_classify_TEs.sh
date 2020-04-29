@@ -42,14 +42,17 @@ echo $locTMP
 ###################################################################################################
 #identify and characterize TEs in reads
 
-minimap2 -ax map-ont --MD -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
-  samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
+#map to genome with minimap
+#?tried ngmlr but it is way to slow to be feasable
+minimap2 -ax map-ont --MD --secondary no -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
 
+#sort and output as bam-file
+samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
 
 #analyze mappings with sniffles
-sniffles -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf
+sniffles -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf --genotype	
 
-awk -v OFS="\t" '{ if(length($5)>250 && $0~"INS" ) print }' ${locTMP}output.vcf | wc -l 
+awk -v OFS="\t" '{ if(length($5)>100 && $0~"INS" ) print $1,$2,$2+1,length($5)}' ${locTMP}output.vcf > ${TMPdir}missingTEs.max.bed
 
 
 exit
