@@ -86,7 +86,8 @@ if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
   #@ filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
-  scp $nanoporeFASTQ ${TMPdir}reads.fastq
+  seqkit fx2tab  $nanoporeFASTQ | 
+    awk '{ print ">"$1"\n"$2}' > ${TMPdir}reads.fastq
 
   COMMAND="${SCRIPTdir}NanoPlot.sh"
   VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
