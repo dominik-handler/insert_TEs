@@ -43,27 +43,27 @@ echo $locTMP
 #prepare stuff
 
 #create genome version into which TEs are integrated 
-cat $assemblyFASTA > ${locTMP}assembly.new.fa
+cp $assemblyFASTA ${locTMP}assembly.new.fa
 
-###################################################################################################
-#create flanking-region sequences and map to reads
-#! remove if statement once done with setup
-awk -v OFS="\t" -v locTMP=$locTMP '
-{
-  #if($1=="hic_scaffold_1" && $2 >24301177 && $3<24321186) {
-    print $1,$2-2100, $3+2100, $1"_"$2"_"$4,0,"+"
-  #}
-    print $1,$2-2100,$2,$1"_"$2"_"$4":!:US",0,"+" > locTMP "flanking.bed"
-    print $1,$3,$3+2100,$1"_"$2"_"$4":!:DS",0,"+" > locTMP "flanking.bed"
+#@ ###################################################################################################
+#@ #create flanking-region sequences and map to reads
+#@ #! remove if statement once done with setup
+#@ awk -v OFS="\t" -v locTMP=$locTMP '
+#@ {
+#@   #if($1=="hic_scaffold_1" && $2 >24301177 && $3<24321186) {
+#@     print $1,$2-2100, $3+2100, $1"_"$2"_"$4,0,"+"
+#@   #}
+#@     print $1,$2-2100,$2,$1"_"$2"_"$4":!:US",0,"+" > locTMP "flanking.bed"
+#@     print $1,$3,$3+2100,$1"_"$2"_"$4":!:DS",0,"+" > locTMP "flanking.bed"
 
-}' ${TMPdir}missingTEs.max.bed > ${locTMP}region.bed
+#@ }' ${TMPdir}missingTEs.max.bed > ${locTMP}region.bed
 
-rm -rf ${locTMP}assembly.new.fa.fai
-bedtools getfasta -fo ${locTMP}region.fa -fi ${locTMP}assembly.new.fa -bed ${locTMP}region.bed -name
 
-bedtools getfasta -fo ${locTMP}flanking.fa -fi ${locTMP}assembly.new.fa -bed ${locTMP}flanking.bed -name
+#@ rm -rf ${locTMP}assembly.new.fa.fai
+#@ bedtools getfasta -fo ${locTMP}region.fa -fi ${locTMP}assembly.new.fa -bed ${locTMP}region.bed -name
 
-minimap2 -x splice -K 200m -I 1g -N 200 --end-bonus 20 --splice-flank=no -C 0 -t $THREADS $INFILE ${locTMP}region.fa  > ${locTMP}reads_mapped_to_region.paf
+#@ bedtools getfasta -fo ${locTMP}flanking.fa -fi ${locTMP}assembly.new.fa -bed ${locTMP}flanking.bed -name
+#@ minimap2 -x splice -K 200m -I 1g -N 200 --end-bonus 20 --splice-flank=no -C 0 -t $THREADS $INFILE ${locTMP}region.fa  > ${locTMP}reads_mapped_to_region.paf
 
 
 ###################################################################################################
@@ -214,6 +214,8 @@ while read CHR START STOP NAME X STRAND; do
         sed -i "s/$REPLACE/$INSERT/"  ${locTMP}assembly.new.fa
 
         correctCOORD=$(( $correctCOORD + $SIZEinsert - $SIZEgenome))
+        echo $correctCOORD
+        
       fi
     fi
   fi
@@ -250,8 +252,8 @@ while read CHR START STOP NAME X STRAND; do
 
         print NAME,$4,$6,$7,$8,A,B,C,D,E,F,G
       }
-    }' >> ${OPENdir}assembly-log.txt
-
+    }' | tee -a ${OPENdir}assembly-log.txt
+exit
   OKcontig=
   ERROR=
   SIZEgenome=

@@ -120,11 +120,11 @@ fi
 COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-if [[ $COMPUTING == C ]]; then
-  sbatch --wait $COMMAND ${VARI}
-else
-  $COMMAND ${VARI}
-fi
+#@ if [[ $COMPUTING == C ]]; then
+#@   sbatch --wait $COMMAND ${VARI}
+#@ else
+#@   $COMMAND ${VARI}
+#@ fi
 
 ###################################################################################################
 #insert TEs into the genome
@@ -134,9 +134,9 @@ VARI="${VARI},INFILE=$INFILE"
 if [[ $COMPUTING == C ]]; then
   sbatch --wait $COMMAND ${VARI}
 else
-  $COMMAND ${VARI} &>${LOG}insertTEs.log
+  $COMMAND ${VARI} #&>${LOG}insertTEs.log
 fi
-
+exit
 ###################################################################################################
 ###################################################################################################
 #run annotation script
