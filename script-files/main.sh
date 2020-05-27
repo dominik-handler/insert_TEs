@@ -3,8 +3,8 @@
 #SBATCH --cpus-per-task=2
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
-#SBATCH --time=24:00:00
-#SBATCH --qos=medium
+#@ #SBATCH --time=24:00:00
+#@ #SBATCH --qos=medium
 #SBATCH --mem=10g
 
 hostname
@@ -86,8 +86,8 @@ if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
   #@ filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
-  seqkit fx2tab  $nanoporeFASTQ | 
-    awk '{ print ">"$1"\n"$2}' > ${TMPdir}reads.fastq
+  seqkit fx2tab $nanoporeFASTQ |
+    awk '{ print ">"$1"\n"$2}' >${TMPdir}reads.fastq
 
   COMMAND="${SCRIPTdir}NanoPlot.sh"
   VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
@@ -120,33 +120,32 @@ fi
 COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-#@ if [[ $COMPUTING == C ]]; then
-#@   sbatch --wait $COMMAND ${VARI}
-#@ else
-#@   $COMMAND ${VARI}
-#@ fi
-
+if [[ ! -s ${TMPdir}missingTEs.max.bed ]]; then
+  if [[ $COMPUTING == C ]]; then
+    sbatch --wait $COMMAND ${VARI}
+  else
+    $COMMAND ${VARI}
+  fi
+fi
 ###################################################################################################
-#insert TEs into the genome
+insert TEs into the genome
 COMMAND="${SCRIPTdir}insertTEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
 if [[ $COMPUTING == C ]]; then
   sbatch --wait $COMMAND ${VARI}
 else
-  $COMMAND ${VARI} #&>${LOG}insertTEs.log
+  $COMMAND ${VARI} | tee ${OPENdir}insertTEs.log.txt
 fi
-exit
+
 ###################################################################################################
 ###################################################################################################
 #run annotation script
 #start the annotation pipeline for the plished assembly
-COMMAND="/groups/brennecke/handler/scripts/nanopore/assembly-tools/annotate_assembly/annotate_assembly.sh -A ${OPENdir}assembly.TEfilled.fa -N ${assemblyVERSION}_TEinserted -r ${NANOPOREreads} -DH"
+COMMAND="/groups/brennecke/handler/scripts/nanopore/assembly-tools/annotate_assembly/annotate_assembly.sh -A ${OPENdir}assembly.TEfilled.fa -N ${assemblyVERSION}_TEinserted -r ${INFILE} -DHF"
 echo $COMMAND
 eval $COMMAND
 
-
-exit
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

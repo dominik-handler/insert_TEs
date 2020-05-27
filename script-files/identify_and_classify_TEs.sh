@@ -52,7 +52,7 @@ samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.
 #analyze mappings with sniffles
 sniffles -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf --genotype	
 
-awk -v OFS="\t" '{ if(length($5)>100 && $0~"INS" ) print $1,$2,$2+1,length($5)}' ${locTMP}output.vcf > ${TMPdir}missingTEs.max.bed
+awk -v OFS="\t" '{ if(length($5)>100 && $0~"INS" ) print $1,$2,$2+1,length($5)}' ${locTMP}output.vcf  | sort -k1,1 -k2,2n > ${TMPdir}missingTEs.max.bed
 
 
 exit
