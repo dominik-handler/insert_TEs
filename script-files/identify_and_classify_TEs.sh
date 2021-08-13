@@ -5,7 +5,7 @@
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
 #SBATCH --qos=short
-#SBATCH --time=1:00:00
+#SBATCH --time=4:00:00
 
 hostname
 set -u

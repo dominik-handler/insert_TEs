@@ -225,13 +225,13 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-singularity pull --disable-cache --name MARVEL.simg minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:V22-GENOMEversion
-singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:V22-GENOMEversion
+singularity pull --disable-cache --name MARVEL.simg minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:master
+singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:master
 singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
 #singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
 singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
-singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:V22-GENOMEversion
+singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:master
 
 ###################################################################################################
 #report settings and initiate log-files

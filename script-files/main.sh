@@ -83,7 +83,7 @@ fi
 #prepare input nanopore reads
 
 if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  #@ filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+  filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
   seqkit fx2tab $nanoporeFASTQ |
