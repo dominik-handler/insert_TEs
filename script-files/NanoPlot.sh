@@ -29,7 +29,7 @@ source ${SCRIPTdir}tools
 if [[ $STEP == filtered ]] || [[ $STEP == raw ]]
 then
   mkdir -p ${OPENdir}prepare_reads/NanoPlot-${STEP}
-  NanoPlot -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}prepare_reads/NanoPlot-${STEP} --format png --fastq $INFILE  
+  NanoPlot -t $SLURM_CPUS_PER_TASK --loglength --readtype 1D -o ${OPENdir}prepare_reads/NanoPlot-${STEP} --fastq $INFILE  
 fi
 
 

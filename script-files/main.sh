@@ -82,23 +82,30 @@ fi
 ###################################################################################################
 #prepare input nanopore reads
 
-if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+if [[ ! -s ${TMPdir}reads.fasta || $FORCE == Y ]]; then
+  #?filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
-  #copy over reads used for scaffolding
+  #create fasta from input file
   seqkit fx2tab $nanoporeFASTQ |
-    awk '{ print ">"$1"\n"$2}' >${TMPdir}reads.fastq
+    awk '{ print ">"$1"\n"$2}' >${TMPdir}reads.fasta
 
   COMMAND="${SCRIPTdir}NanoPlot.sh"
-  VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fastq"
+  VARI="${VARI},STEP=filtered,INFILE=${TMPdir}reads.fasta"
   sbatch $COMMAND ${VARI}
 fi
-
+INFILE=${TMPdir}reads.fasta
+VARI=$VARI,INFILE=$INFILE
 ###################################################################################################
+if [[ ! -s ${TMPdir}contigs.fa ]]; then
+  seqkit fx2tab $assemblyFASTA |
+    awk -v OFS="\t" '{split($1,splitNAME,/:/); print ">"splitNAME[1]"\n"$NF}' >${TMPdir}contigs.fa
+fi
+assemblyFASTA=${TMPdir}contigs.fa
+VARI=$VARI,assemblyFASTA=$assemblyFASTA
+
 ###################################################################################################
 ###################################################################################################
 #map reads against the genome using minimap2
-INFILE=${TMPdir}reads.fastq
 
 #@ #! remove head to allow processing of full files
 #@ head -n 40000 ${TMPdir}reads.fastq >${TMPdir}combined_red.fastq
@@ -107,6 +114,11 @@ INFILE=${TMPdir}reads.fastq
 ###################################################################################################
 ###################################################################################################
 
+#run TELR
+mkdir ${TMPdir}TELR
+sbatch --wait -o "%x.o.%A.txt" -e "%x.e.%A.txt" --cpus-per-task=20 --mem=80g --time=8:00:00 --job-name=TELR --wrap="SINGULARITYdir=$SINGULARITYdir; source ${SCRIPTdir}tools; cd $TMPdir; THREADS=\$(( \${SLURM_CPUS_PER_TASK} * 2 )); TelR -o ${TMPdir}TELR --keep_files -i $INFILE  -r ${assemblyFASTA}  -l $TEconsensus -t \$THREADS -x ont --aligner minimap2 "
+
+exit
 #---------------------------------------------------------------------------------------------
 #create minimap2 index
 if [[ ! -s ${TMPdir}ref.mmi ]]; then

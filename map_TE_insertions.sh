@@ -232,6 +232,7 @@ singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/
 singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
 singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:master
+singularity pull --disable-cache --name TELR.simg shub://singularity.vbc.ac.at/brenneckelab/telr:master
 
 ###################################################################################################
 #report settings and initiate log-files
