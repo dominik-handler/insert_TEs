@@ -83,7 +83,7 @@ fi
 #prepare input nanopore reads
 
 if [[ ! -s ${TMPdir}reads.fastq || $FORCE == Y ]]; then
-  filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
+  #@ filtlong --mean_q_weight 10 --target_bases 10000000000 ${nanoporeFASTQ} >${TMPdir}reads.fastq
 
   #copy over reads used for scaffolding
   seqkit fx2tab $nanoporeFASTQ |
@@ -120,15 +120,16 @@ fi
 COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-if [[ ! -s ${TMPdir}missingTEs.max.bed ]]; then
+if [[ ! -s ${TMPdir}insertions_to_processx.txt ]]; then
   if [[ $COMPUTING == C ]]; then
     sbatch --wait $COMMAND ${VARI}
   else
     $COMMAND ${VARI}
   fi
 fi
+exit
 ###################################################################################################
-insert TEs into the genome
+#insert TEs into the genome
 COMMAND="${SCRIPTdir}insertTEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
@@ -138,6 +139,7 @@ else
   $COMMAND ${VARI} | tee ${OPENdir}insertTEs.log.txt
 fi
 
+exit
 ###################################################################################################
 ###################################################################################################
 #run annotation script

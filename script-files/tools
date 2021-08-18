@@ -10,7 +10,7 @@ parallel(){ singularity exec ${SINGULARITYdir}MARVEL.simg parallel "$@" ; }
 ngmlr() { singularity exec ${SINGULARITYdir}sniffles.simg ngmlr "$@" ; }
 sniffles() { singularity exec ${SINGULARITYdir}sniffles.simg sniffles "$@" ; }
 
-
+Rscript() { singularity exec ${SINGULARITYdir}R.simg Rscript "$@" ; }
 seqkit() { singularity exec ${SINGULARITYdir}basicTools.simg seqkit "$@" ; }
 mawk() { singularity exec ${SINGULARITYdir}basicTools.simg mawk "$@" ; }
 samtools() { singularity exec ${SINGULARITYdir}basicTools.simg samtools "$@" ; }
@@ -23,5 +23,7 @@ flye() { singularity exec ${SINGULARITYdir}flye.simg flye "$@" ; }
 wtdbg2() { singularity exec ${SINGULARITYdir}wtdbg2.simg wtdbg2 "$@" ; }
 wtpoa() { singularity exec ${SINGULARITYdir}wtdbg2.simg wtpoa-cns "$@" ; }
 racon() { singularity exec ${SINGULARITYdir}racon.simg racon "$@" ; }
+rmsk2bed() { singularity exec ${SINGULARITYdir}basicTools.simg rmsk2bed "$@" ; }
 
+RepeatMasker() { singularity exec ${SINGULARITYdir}repeatmasker.simg RepeatMasker "$@"; }
 set +a
