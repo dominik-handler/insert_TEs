@@ -50,7 +50,7 @@ echo $locTMP
 #@ samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
 
 #analyze mappings with sniffles
-sniffles -n -1 -l 100  --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf --genotype	
+sniffles -n -1 -l 100 --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf 
 #-d 10000 -l 100 
 
 
