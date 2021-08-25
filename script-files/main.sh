@@ -116,7 +116,7 @@ VARI=$VARI,assemblyFASTA=$assemblyFASTA
 
 #run TELR
 mkdir ${TMPdir}TELR
-sbatch --wait -o "%x.o.%A.txt" -e "%x.e.%A.txt" --cpus-per-task=20 --mem=80g --time=8:00:00 --job-name=TELR --wrap="SINGULARITYdir=$SINGULARITYdir; source ${SCRIPTdir}tools; cd $TMPdir; THREADS=\$(( \${SLURM_CPUS_PER_TASK} * 2 )); TelR -o ${TMPdir}TELR --keep_files -i $INFILE  -r ${assemblyFASTA}  -l $TEconsensus -t \$THREADS -x ont --aligner minimap2 "
+sbatch --wait -o "%x.o.%A.txt" -e "%x.e.%A.txt" --cpus-per-task=20 --mem=40g --time=8:00:00 --job-name=TELR --wrap="SINGULARITYdir=$SINGULARITYdir; source ${SCRIPTdir}tools; cd $TMPdir; THREADS=\$(( \${SLURM_CPUS_PER_TASK} * 2 )); TelR -o ${TMPdir}TELR --keep_files -i $INFILE  -r ${assemblyFASTA}  -l $TEconsensus -t \$THREADS -x ont --aligner minimap2 --flank_len 10000 "
 
 exit
 #---------------------------------------------------------------------------------------------
