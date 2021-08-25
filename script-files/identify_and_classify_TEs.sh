@@ -42,7 +42,7 @@ echo $locTMP
 #@ ###################################################################################################
 #@ #identify and characterize TEs in reads
 
-#@ #map to genome with minimap
+#map to genome with minimap
 #@ #?tried ngmlr but it is way to slow to be feasable
 #@ minimap2 -ax map-ont --MD --secondary no -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
 
@@ -50,92 +50,92 @@ echo $locTMP
 #@ samtools sort -@ $SLURM_CPUS_PER_TASK -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
 
 #analyze mappings with sniffles
-#@ sniffles -n -1  --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf --genotype	
+sniffles -n -1 -l 100  --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.vcf --genotype	
 #-d 10000 -l 100 
 
 
 
-#@ ###################################################################################################
-#@ #filter insertions for TE content
+###################################################################################################
+#filter insertions for TE content
 
-#@ #create fasta file from VCF 
-#@ mawk '{
-#@   if($0~"INS" && length($5)>50){
-#@     print ">"$3"\n"$5
-#@   }
-#@ }' ${locTMP}output.vcf > ${locTMP}insertions.fa
+#create fasta file from VCF 
+mawk '{
+  if($0~"INS" && length($5)>50){
+    print ">"$3"\n"$5
+  }
+}' ${locTMP}output.vcf > ${locTMP}insertions.fa
 
-#@ nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
-#@ echo "number of insertions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
+nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
+echo "number of insertions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
 
-#@ #run repeatmasker over ther insertions
-#@ RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}insertions.fa
+#run repeatmasker over ther insertions
+RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}insertions.fa
 
-#@ rmsk2bed < ${locTMP}repeatmasker/insertions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.insertions.bed
-#@ awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.insertions.bed -v TMP=$locTMP  '
-#@   BEGIN{
-#@     while((getline LINE < INFILE) > 0) {
-#@       if(LINE !~ "^#"){
-#@         #print LINE
-#@         split(LINE,splitLINE,/ |\t/)
-#@         X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
-#@       }
-#@     }
-#@     print "ID","TElength","InsertionLength" > TMP "TEhist.INS.txt"
-#@   }
-#@   {
-#@     if($0~"INS" && $1!~"^#" && length($5)>50 ){
-#@       if($3 in X){
-#@         print $3, X[$3], length($5) > TMP "TEhist.INS.txt"
-#@       }else{
-#@         print $3, 0, length($5) > TMP "TEhist.INS.txt"
-#@       }
-#@     }
-#@   }' < ${locTMP}output.vcf 
+rmsk2bed < ${locTMP}repeatmasker/insertions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.insertions.bed
+awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.insertions.bed -v TMP=$locTMP  '
+  BEGIN{
+    while((getline LINE < INFILE) > 0) {
+      if(LINE !~ "^#"){
+        #print LINE
+        split(LINE,splitLINE,/ |\t/)
+        X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
+      }
+    }
+    print "ID","TElength","InsertionLength" > TMP "TEhist.INS.txt"
+  }
+  {
+    if($0~"INS" && $1!~"^#" && length($5)>50 ){
+      if($3 in X){
+        print $3, X[$3], length($5) > TMP "TEhist.INS.txt"
+      }else{
+        print $3, 0, length($5) > TMP "TEhist.INS.txt"
+      }
+    }
+  }' < ${locTMP}output.vcf 
 
-#@ Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.INS.txt OPENdir=$OPENdir EXT=INS
+Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.INS.txt OPENdir=$OPENdir EXT=INS
 
 
 
-#@ #----------------------------------------------------------------
-#@ #deletion evaluation 
+#----------------------------------------------------------------
+#deletion evaluation 
 
-#@ #create fasta file from VCF 
-#@ mawk '{
-#@   if($0~"DEL" && length($4)>50){
-#@     print ">"$3"\n"$4
-#@   }
-#@ }' ${locTMP}output.vcf > ${locTMP}deletions.fa
+#create fasta file from VCF 
+mawk '{
+  if($0~"DEL" && length($4)>50){
+    print ">"$3"\n"$4
+  }
+}' ${locTMP}output.vcf > ${locTMP}deletions.fa
 
-#@ nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
-#@ echo "number of deletions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
+nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
+echo "number of deletions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
 
-#@ #run repeatmasker over ther insertions
-#@ RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}deletions.fa
+#run repeatmasker over ther insertions
+RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}deletions.fa
 
-#@ rmsk2bed < ${locTMP}repeatmasker/deletions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.deletions.bed
-#@ awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.deletions.bed -v TMP=$locTMP  '
-#@   BEGIN{
-#@     while((getline LINE < INFILE) > 0) {
-#@       if(LINE !~ "^#"){
-#@         #print LINE
-#@         split(LINE,splitLINE,/ |\t/)
-#@         X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
-#@       }
-#@     }
-#@     print "ID","TElength","InsertionLength" > TMP "TEhist.DEL.txt"
-#@   }
-#@   {
-#@     if($0~"DEL" && $1!~"^#" && length($4)>50 ){
-#@       if($3 in X){
-#@         print $3, X[$3], length($4) > TMP "TEhist.DEL.txt"
-#@       }else{
-#@         print $3, 0, length($4) > TMP "TEhist.DEL.txt"
-#@       }
-#@     }
-#@   }' < ${locTMP}output.vcf 
+rmsk2bed < ${locTMP}repeatmasker/deletions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.deletions.bed
+awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.deletions.bed -v TMP=$locTMP  '
+  BEGIN{
+    while((getline LINE < INFILE) > 0) {
+      if(LINE !~ "^#"){
+        #print LINE
+        split(LINE,splitLINE,/ |\t/)
+        X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
+      }
+    }
+    print "ID","TElength","InsertionLength" > TMP "TEhist.DEL.txt"
+  }
+  {
+    if($0~"DEL" && $1!~"^#" && length($4)>50 ){
+      if($3 in X){
+        print $3, X[$3], length($4) > TMP "TEhist.DEL.txt"
+      }else{
+        print $3, 0, length($4) > TMP "TEhist.DEL.txt"
+      }
+    }
+  }' < ${locTMP}output.vcf 
 
-#@ Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.DEL.txt OPENdir=$OPENdir EXT=DEL
+Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.DEL.txt OPENdir=$OPENdir EXT=DEL
 
 
 ###################################################################################################

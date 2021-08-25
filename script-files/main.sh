@@ -120,24 +120,45 @@ fi
 COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-if [[ ! -s ${TMPdir}insertions_to_processx.txt ]]; then
+if [[ ! -s ${TMPdir}insertions_to_process.txt ]]; then
   if [[ $COMPUTING == C ]]; then
     sbatch --wait $COMMAND ${VARI}
   else
     $COMMAND ${VARI}
   fi
 fi
-exit
+
 ###################################################################################################
 #insert TEs into the genome
+
+nMissingTEs=$(cat ${TMPdir}insertions_to_process.txt | wc -l)
 COMMAND="${SCRIPTdir}insertTEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-if [[ $COMPUTING == C ]]; then
-  sbatch --wait $COMMAND ${VARI}
+#@ nMissingTEs=20
+
+if [[ $COMPUTING != C ]]; then
+  rm -rf ${TMPdir}insert_TEs/*
+  sbatch --array=1-$nMissingTEs --wait $COMMAND ${VARI}
 else
-  $COMMAND ${VARI} | tee ${OPENdir}insertTEs.log.txt
+  rm -rf ${TMPdir}insert_TEs/*
+  $COMMAND ${VARI},SLURM_ARRAY_TASK_ID=74 | tee ${OPENdir}insertTEs.log.txt
 fi
+
+#assemble logs into big table
+rm -rf  ${TMPdir}all.log
+rm -rf ${TMPdir}headers.txt
+for i in $(seq 1 $nMissingTEs); do
+  sort -k1,1n ${TMPdir}insert_TEs/${i}/log.txt  | sed 's/=/\t/g;s/:-:/\t/g' | cut -f 3 | tr '\n' '\t' >>${TMPdir}all.log 
+  printf "\n" >>${TMPdir}all.log
+  sed 's/=/\t/g' ${TMPdir}insert_TEs/${i}/log.txt | cut -f 1 >>${TMPdir}headers.txt
+done
+
+sort -k1,1n ${TMPdir}headers.txt | uniq | sed 's/:-:/\t/g' | cut -f 2 | tr '\n' '\t' > ${OPENdir}TEinsertions.log 
+printf "\n" >> ${OPENdir}TEinsertions.log
+cat ${TMPdir}all.log  >> ${OPENdir}TEinsertions.log
+
+tail -n +2 ${OPENdir}TEinsertions.log | cut -f 1  | sort | uniq -c
 
 exit
 ###################################################################################################
