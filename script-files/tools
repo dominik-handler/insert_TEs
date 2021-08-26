@@ -26,4 +26,6 @@ racon() { singularity exec ${SINGULARITYdir}racon.simg racon "$@" ; }
 rmsk2bed() { singularity exec ${SINGULARITYdir}basicTools.simg rmsk2bed "$@" ; }
 
 RepeatMasker() { singularity exec ${SINGULARITYdir}repeatmasker.simg RepeatMasker "$@"; }
+
+whatshap() { singularity exec ${SINGULARITYdir}whatshap.simg whatshap "$@"; }
 set +a

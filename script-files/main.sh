@@ -79,6 +79,21 @@ if [[ ! -d ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/ || $FORCE == Y || $FORCEhub
   rm -rf ${ASSEMBLYhub}wait.txt
 fi
 
+if [[ ! -s ${TMPdir}assembly.fa ]]; then
+  seqkit fx2tab ${assemblyFASTA} |
+    awk -v OFS="\t" -v TMP=$TMPdir '{
+      old=$1
+      split($1,splitNAME,/:/)
+      $1=splitNAME[1]
+      print $1,old > TMP "name-conversion.txt"
+      print
+    }' | 
+    seqkit tab2fx --line-width 0 > ${TMPdir}assembly.fa
+fi
+
+assemblyFASTA=${TMPdir}assembly.fa
+VARI=$VARI,assemblyFASTA=${TMPdir}assembly.fa
+
 ###################################################################################################
 #prepare input nanopore reads
 
@@ -120,14 +135,14 @@ fi
 COMMAND="${SCRIPTdir}identify_and_classify_TEs.sh"
 VARI="${VARI},INFILE=$INFILE"
 
-if [[ ! -s ${TMPdir}insertions_to_process.txt ]]; then
+#@ if [[ ! -s ${TMPdir}insertions_to_process.txt ]]; then
   if [[ $COMPUTING == C ]]; then
     sbatch --wait $COMMAND ${VARI}
   else
     $COMMAND ${VARI}
   fi
-fi
-
+#@ fi
+exit
 ###################################################################################################
 #insert TEs into the genome
 

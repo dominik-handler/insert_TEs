@@ -234,6 +234,7 @@ singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at
 singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
 singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:master
 singularity pull --disable-cache --name repeatmasker.simg shub://singularity.vbc.ac.at/brenneckelab/repeatmasker:master
+singularity pull --disable-cache --name whatshap.simg shub://singularity.vbc.ac.at/brenneckelab/whatshap:master
 
 ###################################################################################################
 #report settings and initiate log-files
