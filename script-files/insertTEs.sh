@@ -1,11 +1,11 @@
 #!/bin/bash
 
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=3
 #SBATCH --mem=6g
 #SBATCH -e "%x.e.%j.%A-%a.txt"
 #SBATCH -o "%x.o.%j.%A-%a.txt"
 #SBATCH --qos=rapid
-#SBATCH --time=0:30:00
+#SBATCH --time=0:10:00
 
 hostname
 set -u
@@ -39,6 +39,7 @@ VCFline=$(sed -n ${SLURM_ARRAY_TASK_ID}p ${TMPdir}insertions_to_process.txt)
 
 ###################################################################################################
 #prepare stuff
+rm -rf ${locTMP}*.log
 
 #initiate log for current variant
 nLOG=1
@@ -62,14 +63,24 @@ ENDpos=$( echo $VCFline | awk -v OFS="\t" -v TMPdir=$locTMP '{
       print splitTAG[i+1] > TMPdir "readIDs.txt"
     }
     if(splitTAG[i]~"^END$"){
-      print splitTAG[i+1]
+      #hacky way of getting the last end position - better woruld be to fix the position in the TE identification scripty
+      STOP=splitTAG[i+1]
     }
   }
-  print ">"$3"\n"$5 > TMPdir "insertion.fa"
-}' )
+  print STOP
+  n=split($3, splitID,/:/)
+  split($5, splitSEQ,/:/)
+  for(i=1;i<=n; i++) {
+    print ">"splitID[i]"\n"splitSEQ[i] > TMPdir "insertion.fa"
+  }
+}'  )
+
 echo ${nLOG}:-:END=$ENDpos >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
+nINSERTION=$(seqkit fx2tab ${locTMP}insertion.fa | wc -l)
+echo ${nLOG}:-:nINSERTION=$nINSERTION >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
 INSlength=$(echo $VCFline | awk '{ print length($5)}')
 echo ${nLOG}:-:INSERTION_length=$INSlength >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
@@ -91,7 +102,9 @@ echo ${nLOG}:-:READs_IDs=$readIDs >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
 #extract reads from input fasta 
-seqkit grep --line-width 0 -r -f ${locTMP}readIDs.txt $INFILE > ${locTMP}reads.fa
+if [[ $ALL == Y || ! -s  ${locTMP}reads.fa ]]; then
+  seqkit grep --line-width 0 -r -f ${locTMP}readIDs.txt $INFILE > ${locTMP}reads.fa
+fi
 
 #determine number of variant supporting reads found in fasta
 nreadsFOUND=$(seqkit fx2tab ${locTMP}reads.fa | wc -l)
@@ -102,15 +115,16 @@ nLOG=$(( nLOG + 1 ))
 ###################################################################################################
 #assemble reads to contig
 
-{
-  #-k 10 -p 0 --no-read-clip --no-chainning-clip -e 1 -R -A -l 500 -AS 1 -L 1000 --aln-dovetail  -
-  wtdbg2 -x ont -g 30k -i ${locTMP}/reads.fa -L 5000 -R -S 1 -A -l 1024 -t $THREADS -fo ${locTMP}wtdbg2-out
-  wtpoa -t $THREADS -i ${locTMP}wtdbg2-out.ctg.lay.gz -fo ${locTMP}dbg.raw.fa
-  
-  minimap2 -2 -Q -x map-ont --secondary=no -t $THREADS ${locTMP}dbg.raw.fa ${locTMP}/reads.fa >${locTMP}reads_mapped_wtcbg-contig.paf 2>/dev/null
-  racon -m 8 -x -6 -g -8 -w 500 -t $THREADS ${locTMP}/reads.fa ${locTMP}reads_mapped_wtcbg-contig.paf ${locTMP}dbg.raw.fa >${locTMP}out-corr.fasta
-} 2>&1 | tee ${locTMP}assembly.log
+if [[ $ALL == Y || ! -s ${locTMP}out-corr.fasta ]]; then
+  {
+    #-k 10 -p 0 --no-read-clip --no-chainning-clip -e 1 -R -A -l 500 -AS 1 -L 1000 --aln-dovetail  -
+    wtdbg2 -x ont -g 30k -i ${locTMP}/reads.fa -L 5000 -R -S 1 -A -l 1024 -t $THREADS -fo ${locTMP}wtdbg2-out
+    wtpoa -t $THREADS -i ${locTMP}wtdbg2-out.ctg.lay.gz -fo ${locTMP}dbg.raw.fa
 
+    minimap2 -2 -Q -x map-ont --secondary=no -t $THREADS ${locTMP}dbg.raw.fa ${locTMP}/reads.fa >${locTMP}reads_mapped_wtcbg-contig.paf 2>/dev/null
+    racon -m 8 -x -6 -g -8 -w 500 -t $THREADS ${locTMP}/reads.fa ${locTMP}reads_mapped_wtcbg-contig.paf ${locTMP}dbg.raw.fa >${locTMP}out-corr.fasta
+  } 2>&1 | tee ${locTMP}assembly.log
+fi
 #determine the number of assembled contigs
 nCONTIG=$(seqkit fx2tab ${locTMP}out-corr.fasta | wc -l )
 echo ${nLOG}:-:CONTIG_number=$nCONTIG >> ${locTMP}log.txt
@@ -124,68 +138,104 @@ fi
 #determine position of insert within the contigs and generate flanking sequences
 ##test if insert only contained in one contig
 
-#align the insertion to the contig
 minimap2 -x map-ont --secondary=no -t $THREADS ${locTMP}out-corr.fasta ${locTMP}insertion.fa > ${locTMP}insertion.mapped.paf
 
-#evaluate the number of insertion mappings in the contig
-nINSERTIOonCONTIG=$(cat ${locTMP}insertion.mapped.paf | wc -l )
-echo ${nLOG}:-:CONIG_number-insertions=$nINSERTIOonCONTIG >> ${locTMP}log.txt
+if [[ $nCONTIG -gt 1 ]]; then
+  nCONTIGwithINSERT=$(cut -f 6 ${locTMP}insertion.mapped.paf | sort | uniq | wc -l)
+  if [[ $nCONTIGwithINSERT -eq 1 ]]; then 
+    corrCTG=$(cut -f 6 ${locTMP}insertion.mapped.paf | sort | uniq )
+    mv ${locTMP}out-corr.fasta ${locTMP}out-corr.multi.fasta
+    seqkit grep -p $corrCTG -r ${locTMP}out-corr.multi.fasta > ${locTMP}out-corr.fasta
+    minimap2 -x map-ont --secondary=no -t $THREADS ${locTMP}out-corr.fasta ${locTMP}insertion.fa > ${locTMP}insertion.mapped.paf
+  elif [[ $nCONTIGwithINSERT -eq 0 ]]; then
+    echo 0:-:STATUS=InsertionNotOnContig >> ${locTMP}log.txt
+    exit
+  else
+    echo 0:-:STATUS=tooManyContigs >> ${locTMP}log.txt
+    exit
+  fi
+fi
+
+for INS in $(echo $VARIANTid | tr ':' '\t' ); do
+  awk -v OFS="\t" -v INS=$INS 'BEGIN{X=0}{if($1==INS) X+=1}END{print X}' ${locTMP}insertion.mapped.paf >> ${locTMP}nINSERTIOonCONTIG.log
+  TMPvar=$(awk -v OFS="\t" -v INS=$INS '{if($1==INS) X[NR]=$5}END{for(i in X) {if(Y=="") {Y=X[i];} else Y=Y"~"X[i] ;} print Y}' ${locTMP}insertion.mapped.paf )
+  echo $TMPvar >> ${locTMP}INSERTIOonCONTIG.STRAND.log
+  TMPvar=$(awk -v OFS="\t" -v INS=$INS '{if($1==INS) {X[NR]=($4-$3)*100/$2}}END{for(i in X) {if(Y=="") {Y=X[i];} else Y=Y"~"X[i] ;} printf "%3.0f\n",  Y}' ${locTMP}insertion.mapped.paf ) 
+  echo $TMPvar
+  echo $TMPvar >> ${locTMP}INSERTIOonCONTIG.FRACTIONinsertion.log
+  if [[ $TMPvar -lt 80 || $TMPvar -gt 120 ]]; then ERRORvar=Y; fi
+  TMPvar=$(awk -v OFS="\t" -v INS=$INS '{if($1==INS) {X[NR]=($9-$8)*100/$2}}END{for(i in X) {if(Y=="") {Y=X[i];} else Y=Y"~"X[i] ;} printf "%3.0f\n",  Y}' ${locTMP}insertion.mapped.paf ) 
+  echo $TMPvar >> ${locTMP}INSERTIOonCONTIG.FRACTIONcontig.log
+  if [[ $TMPvar -lt 80 || $TMPvar -gt 120 ]]; then ERRORvar=Y; fi
+done
+
+
+nINSERTIOonCONTIG=$(cat ${locTMP}nINSERTIOonCONTIG.log | tr '\n' ':' | sed 's/:$/\n/')
+echo ${nLOG}:-:number_INSERTIONS_on_contig=$nINSERTIOonCONTIG >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
-if [[ $nINSERTIOonCONTIG -gt 1 ]]; then
-  mv ${locTMP}insertion.mapped.paf ${locTMP}insertion.mapped.multi.paf
-  sort -k6,6 -k8,8n ${locTMP}insertion.mapped.multi.paf | 
-  awk -v OFS="\t" '{
+if [[ $nINSERTIOonCONTIG == *"0"* ]]; then
+  echo 0:-:STATUS=InsertionNotOnContig >> ${locTMP}log.txt
+  exit
+fi
+
+INSERTIOonCONTIG_STRAND=$(cat ${locTMP}INSERTIOonCONTIG.STRAND.log | tr '\n' ':' | sed 's/:$/\n/')
+echo ${nLOG}:-:strands_INSERTIONS_on_contig=$INSERTIOonCONTIG_STRAND >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+nSTRANDtypes=$(cat ${locTMP}INSERTIOonCONTIG.STRAND.log | tr '~' '\n'  | sort | uniq | wc -l )
+STRANDtype=$(cat ${locTMP}INSERTIOonCONTIG.STRAND.log | tr '~' '\n'  | sort | uniq )
+
+INSERTIOonCONTIG_FRACTIONinsertion=$(cat ${locTMP}INSERTIOonCONTIG.FRACTIONinsertion.log | tr '\n' ':' | sed 's/:$/\n/')
+echo ${nLOG}:-:fractionInsertion_INSERTIONS_on_contig=$INSERTIOonCONTIG_FRACTIONinsertion >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+INSERTIOonCONTIG_FRACTIONcontig=$( cat ${locTMP}INSERTIOonCONTIG.FRACTIONcontig.log |  tr '\n' ':' | sed 's/:$/\n/')
+echo ${nLOG}:-:fractionContig_INSERTIONS_on_contig=$INSERTIOonCONTIG_FRACTIONcontig >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+if [[ $INSERTIOonCONTIG_STRAND == *"~" || ${ERRORvar+x} == Y || $nSTRANDtypes -gt 1 ]]; then
+    echo 0:-:STATUS=InsertionOnContigProblem >> ${locTMP}log.txt
+  exit
+fi
+
+
+#reverse complement contig if both insertions are on - strand
+if [[ $STRANDtype == "-" ]]; then
+  mv ${locTMP}out-corr.fasta ${locTMP}out-corr.orig.fasta
+  seqkit seq --reverse --complement --line-width 0 ${locTMP}out-corr.orig.fasta > ${locTMP}out-corr.fasta
+  mv ${locTMP}insertion.mapped.paf ${locTMP}insertion.mapped.orig.paf
+  minimap2 -x map-ont --secondary=no -t $THREADS ${locTMP}out-corr.fasta ${locTMP}insertion.fa > ${locTMP}insertion.mapped.paf
+fi
+
+
+#merge paf intervals to create insertion-coordinate and flank-bed
+FLANKshift=20
+INSERTIONcoordONcontig=$(sort -k8,8n ${locTMP}insertion.mapped.paf | 
+  awk -v OFS="\t" -v TMP=${locTMP} -v FLANKshift=$FLANKshift '{
     if(NR==1){
-      CHR=$6
-      INSstart=$3
-      INSend=$4
-      CTGstart=$8
-      CTGend=$9
-    }else{
-      if($6==CHR && CTGend > $8){
-        $8=CTGstart
-        print $0
-      }
+      CTG=$6
+      START=$8
+      STOP=$9
+      STRAND=$5
+      ctgLENGTH=$7
+    } else{
+      STOP=$9
+      if($6!=CTG || $8<START || $5!=STRAND || $9<STOP) print "HELP" > TMP "error.log"
     }
-  }' >${locTMP}insertion.mapped.paf
-fi
+  }
+  END{
+    print CTG":"START-FLANKshift"-"STOP+FLANKshift"_"STRAND"_"ctgLENGTH
 
-nINSERTIOonCONTIG2=$(cat ${locTMP}insertion.mapped.paf | wc -l )
-echo ${nLOG}:-:CONIG_number-insertions-afterReduction=$nINSERTIOonCONTIG2 >> ${locTMP}log.txt
-nLOG=$(( nLOG + 1 ))
+    if(START<30000){ LEFT=START;}else{LEFT=30000}
+    if(ctgLENGTH-STOP<30000){ ctgLENGTH-STOP;}else{RIGHT=30000}
 
-if [[ $nINSERTIOonCONTIG2 -eq 0 ]]; then
-  echo 0:-:STATUS=InsertionNotInContig >> ${locTMP}log.txt
-  exit
-elif [[ $nINSERTIOonCONTIG2 -gt 1 ]]; then
-  echo 0:-:STATUS=multipleInsertionsInContig >> ${locTMP}log.txt
-  exit
-fi
+    print CTG,START-LEFT,START-FLANKshift,"usFLANK",0,STRAND > TMP "flanks.bed"
+    print CTG,STOP+FLANKshift,STOP+RIGHT,"dsFLANK",0,"+" > TMP "flanks.bed"
 
-#determine fraction of sniffles detected insertion in contig
-fractINSERTIONonCONTIG=$( awk '{printf "%3.0f\n", ($4-$3)*100/$2}' ${locTMP}insertion.mapped.paf)
-echo ${nLOG}:-:CONTIG_fraction-insertion=$fractINSERTIONonCONTIG >> ${locTMP}log.txt
-nLOG=$(( nLOG + 1 ))
-if [[ $fractINSERTIONonCONTIG -lt 50 ]]; then
-  echo 0:-:STATUS=InsertionInContigTooSmall >> ${locTMP}log.txt
-  exit
-fi
+  }'
+)
 
-#create flank bed file
-awk -v OFS="\t" -v TMP=$locTMP '{
-  if($8<30000){ LEFT=$8;}else{LEFT=30000}
-  if($7-$9<30000){ RIGHT=$7-$9;}else{RIGHT=30000}
-
-  print $6,$8-LEFT,$8-100,"usFLANK",0,"+"
-  print $6,$9+100,$9+RIGHT,"dsFLANK",0,"+"
-  print $6,$8-100,$9+100,"insertion",0,"+" >TMP "insertion.bed"
-}' ${locTMP}insertion.mapped.paf > ${locTMP}flanks.bed
-
-#extract insertion sequence
-bedtools getfasta  -fo ${locTMP}insertion.fa -fi ${locTMP}out-corr.fasta -bed ${locTMP}insertion.bed -name
-INSERTION_sequence_ctg=$(cat ${locTMP}insertion.fa | seqkit fx2tab | cut -f 2)
-echo ${nLOG}:-:INSERTION_sequence_ctg=$INSERTION_sequence_ctg >> ${locTMP}log.txt
+echo ${nLOG}:-:INSERTIONcoordONcontig=$INSERTIONcoordONcontig >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
 #extract flank sequence
@@ -194,7 +244,7 @@ bedtools getfasta  -fo ${locTMP}flanks.fa -fi ${locTMP}out-corr.fasta -bed ${loc
 #determine length of flanks and if they might be too short
 flankTooShort=$(seqkit fx2tab --name --length ${locTMP}flanks.fa | 
   awk -v OFS="\t" '{
-    if($NF<5000){
+    if($NF<2000){
       if(X=="")X=$1"_"$NF; else X=X":"$1"_"$NF
     }
   }
@@ -210,33 +260,38 @@ flankTooShort=$(seqkit fx2tab --name --length ${locTMP}flanks.fa |
 echo ${nLOG}:-:FLANK_lengthStatus=$flankTooShort >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
+if [[ $flankTooShort != OK ]]; then
+    echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
+    exit
+fi
+
 ###################################################################################################
 #determine flank locations in the genome 
 
+minimap2 -x splice -G 10k --splice-flank=no --secondary=no -t $THREADS ${assemblyFASTA}  ${locTMP}flanks.fa  > ${locTMP}flanks.mapped.paf
+
 #performed for each flank individually to make reporting easier
+    
+#preset the corrected coordinate variable     
+INSERTIONcoordONcontigCORR=$INSERTIONcoordONcontig
+FLANKendDISTsum=0
+
 for FLANK in us ds; do
   echo $FLANK
   #extract current flank sequence and map it to the genome
-  seqkit grep --line-width 0 -r -p $FLANK ${locTMP}flanks.fa | 
-  minimap2 -x map-ont --secondary=no -t $THREADS ${assemblyFASTA}  - > ${locTMP}flanks.mapped.${FLANK}.paf
-  sleep 10s
+  awk -v OFS="\t" -v FLANK=$FLANK '{
+    ID=FLANK"FLANK"
+    if($1==ID){
+      print
+    }
+  }' ${locTMP}flanks.mapped.paf > ${locTMP}flanks.mapped.${FLANK}.paf
 
   #determine how often the flank maps in the genome
   nFLANKmappings=$(cat ${locTMP}flanks.mapped.${FLANK}.paf | wc -l)
   echo ${nLOG}:-:nFLANKmappings_${FLANK}=$nFLANKmappings >> ${locTMP}log.txt
   nLOG=$(( nLOG + 1 ))
-  if [[ $nFLANKmappings -gt 1 ]]; then
-    echo ${nLOG}:-:FLANK_n-genome-mapping_${FLANK}=${FLANK}FLANK_nMAPhigh >> ${locTMP}log.txt
-    nLOG=$(( nLOG + 1 ))
-  elif [[ $nFLANKmappings -lt 1 ]]; then
-    echo ${nLOG}:-:FLANK_n-genome-mapping_${FLANK}=${FLANK}FLANK_unmapped >> ${locTMP}log.txt
-    nLOG=$(( nLOG + 1 ))
-  else
-    echo ${nLOG}:-:FLANK_n-genome-mapping_${FLANK}=1 >> ${locTMP}log.txt
-    nLOG=$(( nLOG + 1 ))
-  fi
 
-
+  #determine if ends of flanks mapped propperly
   FLANKendDIST=$( cat ${locTMP}flanks.mapped.${FLANK}.paf |
     awk -v FLANK=$FLANK -v TMPdir=$locTMP  -v OFS="\t" '{ 
       if(FLANK == "us"){ X=$2-$4}
@@ -250,9 +305,28 @@ for FLANK in us ds; do
   if [[ -s ${locTMP}multiple_flank_mappings.${FLANK}.txt  ]]; then
     mv ${locTMP}flanks.mapped.${FLANK}.paf ${locTMP}flanks.mapped.${FLANK}.multi.paf
 
-    sort -k1,1n ${locTMP}multiple_flank_mappings.${FLANK}.txt | head -n 1 | 
-    cut --complement -f 1 > ${locTMP}flanks.mapped.${FLANK}.paf
+    awk -v OFS="\t" -v START=$START -v ENDpos=$ENDpos -v CHR=$CHR -v FLANK=$FLANK '{
 
+      if(FLANK == "us"){
+        if($6==CHR && $9 >START-2000 && $9<START+2000){ 
+          print
+        }
+      }else{
+        if($6==CHR && $8 >ENDpos-2000 && $8<ENDpos+2000){ 
+          print
+        }
+      }
+    }' ${locTMP}flanks.mapped.${FLANK}.multi.paf  >${locTMP}flanks.mapped.${FLANK}.paf
+  fi
+
+  #determine how often the flank maps in the genome after reduction
+  nFLANKmappings=$(cat ${locTMP}flanks.mapped.${FLANK}.paf | wc -l)
+  echo ${nLOG}:-:nFLANKmappings_${FLANK}-afer-reduction=$nFLANKmappings >> ${locTMP}log.txt
+  nLOG=$(( nLOG + 1 ))
+
+  if [[ ! $nFLANKmappings -eq 1 ]]; then
+    echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
+    exit
   fi
 
   FLANKendDIST2=$( cat ${locTMP}flanks.mapped.${FLANK}.paf |
@@ -264,13 +338,33 @@ for FLANK in us ds; do
   echo ${nLOG}:-:FLANK_dist-to-insertion-onGenome-afterReduction_${FLANK}=$FLANKendDIST2 >> ${locTMP}log.txt
   nLOG=$(( nLOG + 1 ))
 
-  if [[ $FLANKendDIST2 -gt 200 || $FLANKendDIST2 -lt -200 || $FLANKendDIST2 == *"-"* ]]; then
+  if [[  $FLANKendDIST2 -le 2500  && $FLANKendDIST2 -gt -100 ]]; then
+    #extend insertion region on the contig
+    INSERTIONcoordONcontigCORR=$(
+      echo $INSERTIONcoordONcontigCORR | 
+      awk -v OFS="\t" -v FLANK=$FLANK -v FLANKendDIST2=$FLANKendDIST2 '{
+        if(FLANK=="us"){ 
+          split($1,splitCOORD,/:|-/)
+          print splitCOORD[1]":"splitCOORD[2]-FLANKendDIST2"-"splitCOORD[3]
+        }else{
+          split($1,splitCOORD,/-|_/)
+          print splitCOORD[1]"-"FLANKendDIST2+splitCOORD[2]"_"splitCOORD[3]"_"splitCOORD[4]
+        }
+      }' 
+      )
+
+    FLANKendDISTsum=$(( $FLANKendDISTsum + $FLANKendDIST2 ))
+    if [[ $FLANKendDIST2 -lt 100 ]]; then
+      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=OK >> ${locTMP}log.txt
+      nLOG=$(( nLOG + 1 ))
+    else
+      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=EXTENDED >> ${locTMP}log.txt
+      nLOG=$(( nLOG + 1 ))
+    fi
+  else 
     echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=${FLANK}FLANK_tooDistant >> ${locTMP}log.txt
     nLOG=$(( nLOG + 1 ))
     SWITCH=Y
-  else
-    echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=OK >> ${locTMP}log.txt
-    nLOG=$(( nLOG + 1 ))
   fi
 
   FLANKstrand=$(cat ${locTMP}flanks.mapped.${FLANK}.paf |
@@ -285,194 +379,89 @@ if [[ -n ${SWITCH+x} ]]; then
   exit
 fi
 
+echo ${nLOG}:-:INSERTIONcoordONcontigCorrected=$INSERTIONcoordONcontigCORR >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+echo ${nLOG}:-:FLANK_dist-SUM=$FLANKendDISTsum >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+
+#determine validity of flank position in the genome
+for FLANK in us ds; do
+  echo $FLANK
+
+  FLANKdist=$(
+    awk -v OFS="\t" -v START=$START -v ENDpos=$ENDpos -v CHR=$CHR -v FLANK=$FLANK -v FLANKshift=$FLANKshift '{
+      if($6==CHR) {
+        if(FLANK == "us"){
+          print $9 - (START - FLANKshift)
+        }
+        if(FLANK == "ds"){
+          print (ENDpos + FLANKshift) - $8  
+        }
+      }else{
+        print "CHRerror"
+      }
+    }' ${locTMP}flanks.mapped.${FLANK}.paf
+  )
+
+  echo ${nLOG}:-:FLANK_dist-INS-onCHR_${FLANK}=$FLANKdist >> ${locTMP}log.txt
+  nLOG=$(( nLOG + 1 ))
+
+
+  if [[ $FLANKdist == CHRerror || $FLANKdist -gt 100 || $FLANKdist -lt -100 ]]; then
+    SWITCH=Y
+  fi
+
+done
+
+if [[ -n ${SWITCH+x} ]]; then
+  echo 0:-:STATUS=FLANKdist-INS_nOK >> ${locTMP}log.txt
+  exit
+fi
+
+#finish the sequence to insert into the sequence
+#create bed file with corrected insert coordinates on contig
+echo $INSERTIONcoordONcontigCORR | 
+  awk -v OFS="\t" '{
+    split($1, splitCOORD,/:|-|_/)
+    print splitCOORD[1],splitCOORD[2],splitCOORD[3],"SequenceToInsert",0,splitCOORD[1]splitCOORD[4] 
+  }' >${locTMP}SequenceToInsert.bed
+
+bedtools getfasta  -fi ${locTMP}out-corr.fasta -s -bed ${locTMP}SequenceToInsert.bed >${locTMP}SequenceToInsert.fa
+lengthSequenceToInsert=$(seqkit fx2tab --name --length ${locTMP}SequenceToInsert.fa | cut -f 2)
+
+REPLACEsize=$( 
+  echo $VARseq |
+  awk -v OFS="\t" -v START=$START -v ENDpos=$ENDpos -v CHR=$CHR -v FLANK=$FLANK -v FLANKshift=$FLANKshift -v FLANKendDISTsum=$FLANKendDISTsum '
+  {
+    #calculate the length the replacement sequence should
+    gsub(/:/,//,$1)
+    VARlength=length($1)
+    REPLACElength=VARlength+(ENDpos-START)+FLANKendDISTsum
+    print REPLACElength
+  }' 
+)
+
+echo ${nLOG}:-:TheoreticalSizeToInsert=$REPLACEsize >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+echo ${nLOG}:-:ActualSizeToInsert=$lengthSequenceToInsert >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+
+REPLACEfract=$(( $lengthSequenceToInsert * 100 / $REPLACEsize ))
+echo ${nLOG}:-:lengthToInsert-vs-lengthActual=$REPLACEfract >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+if [[ $REPLACEfract -gt 120 || $REPLACEfract -lt 90 ]]; then
+  echo 0:-:STATUS=ReplaceSiceNotMatching >> ${locTMP}log.txt
+  exit
+fi
+
+#if all is ok give it good status
 echo 0:-:STATUS=OK >> ${locTMP}log.txt
 
 
 exit
-  #test if both flanking regions contained in a single contig
-  grep -A 1 $NAME ${locTMP}flanking.fa >${locTMP}currFlanking.fa
-  minimap2 -2 -Q -x map-ont --secondary=no -t $THREADS ${locTMP}out-corr/${NAME}.fasta ${locTMP}currFlanking.fa >${locTMP}out-corr/${NAME}.paf
-
-  #reset variable for next round
-  OKcontig=
-  #test if a contig or scaffold containing both flanking regions exist
-  OKcontig=$(awk -v OFS="\t" -v locTMP=$locTMP '
-    {  
-        if($4-$3 >$2*0.7){
-          
-          split($1,splitNAME,/:!:/)
-          X[$6][splitNAME[2]]=$0
-        }
-    }
-    END{
-      for(i in X){
-
-        if("US" in X[i] && "DS" in X[i]){
-          OK=i
-          nOK+=1
-        }
-      }
-      
-      if(nOK == 1){
-        print OK
-        split(X[i]["US"],splitSTART,/\t/)
-        split(X[i]["DS"],splitSTOP,/\t/)
-        if(splitSTART[5]=="+"){
-          print OK, splitSTART[8],splitSTOP[9],splitSTOP[9]-splitSTART[8],0,splitSTART[5] > locTMP "ctg.bed"
-          print OK, splitSTART[8],splitSTART[9],"US",0,splitSTART[5] > locTMP "ctg.flank.bed"
-          print OK, splitSTOP[8],splitSTOP[9],"DS",0,splitSTART[5] > locTMP "ctg.flank.bed"
-        }else{
-          print OK,splitSTOP[8],splitSTART[9],splitSTART[9]-splitSTOP[8],0,splitSTART[5] > locTMP "ctg.bed"
-          print OK, splitSTART[8],splitSTART[9],"US",0,splitSTART[5] > locTMP "ctg.flank.bed"
-          print OK, splitSTOP[8],splitSTOP[9],"DS",0,splitSTART[5] > locTMP "ctg.flank.bed"
-        }
-
-      }else{
-        print "not exactly 1 contig or scaffold containing both flanking regions" > locTMP "evaluation.log"
-      }
-    }' ${locTMP}out-corr/${NAME}.paf)
-
-  if [[ ! -z $OKcontig ]]; then
-    #reset the error file
-    rm -rf ${locTMP}error.txt
-    touch ${locTMP}error.txt
-
-    #get
-    rm -rf ${locTMP}out-corr/${NAME}.fasta.fai
-    bedtools getfasta -tab -fi ${locTMP}out-corr/${NAME}.fasta -s -bed ${locTMP}ctg.bed | cut -f 2 >${locTMP}out-corr/${NAME}.insert.fa
-    bedtools getfasta -fo ${locTMP}out-corr/${NAME}.flank.fa -fi ${locTMP}out-corr/${NAME}.fasta -s -bed ${locTMP}ctg.flank.bed -name
-
-    minimap2 -2 -Q -x map-ont --secondary=no -t $THREADS ${locTMP}assembly.new.fa ${locTMP}out-corr/${NAME}.flank.fa >${locTMP}flank_to_assembly.paf
-
-    echo START=$START STOP=$STOP CORR=$correctCOORD
-
-    awk -v OFS="\t" -v regionSTART=$START -v regionSTOP=$STOP -v CHR=$CHR -v locTMP=$locTMP -v correctCOORD=$correctCOORD -v OKcontig=$OKcontig '
-      {
-        if($4-$3 > $2*0.9 ){
-          if($8>=regionSTART+correctCOORD && $9<=regionSTOP+correctCOORD){
-            n+=1
-            if($1~"US"){
-              START=$8
-              ctgSTART=0+$3
-            }else{
-              STOP=$9
-              ctgEND=$2-$4
-            }
-          }else{
-            print "mapFlankOutside" > locTMP "error.txt"
-          }
-        }else{
-          print "mapFlankShort" > locTMP "error.txt"
-        }
-      }
-      END{
-        if(n==2){
-          print CHR,START,STOP
-          print ctgSTART,ctgEND > locTMP "ctg-bounds.bed"
-        }else{
-          if(n>2){
-            print "mapFlankMany" > locTMP "error.txt"
-          }
-        }
-      }' ${locTMP}flank_to_assembly.paf >${locTMP}replace-region.bed
-
-    INSERT=$(cat ${locTMP}out-corr/${NAME}.insert.fa)
-    INSERTlength=$(echo $INSERT | awk '{print length($1)}')
-    INSERTcorrectSTART=$(cat ${locTMP}ctg-bounds.bed | cut -f 1)
-    INSERTcorrectEND=$(cat ${locTMP}ctg-bounds.bed | cut -f 2)
-
-    REPLACEchr=$(cat ${locTMP}replace-region.bed | cut -f 1)
-    REPLACEstart=$(cat ${locTMP}replace-region.bed | cut -f 2)
-    REPLACEend=$(cat ${locTMP}replace-region.bed | cut -f 3)
-
-    SIZEgenome=$(awk '{ print $3-$2}' ${locTMP}replace-region.bed)
-    SIZEinsert=$(awk -v INSERTcorrectSTART=$INSERTcorrectSTART -v INSERTcorrectEND=$INSERTcorrectEND '{ print $3-$2-INSERTcorrectSTART-INSERTcorrectEND}' ${locTMP}ctg.bed)
-
-    ERROR=""
-    ERROR=$(cat ${locTMP}error.txt | sort | uniq)
-
-    if [[ -z $ERROR ]]; then
-      rm -rf ${locTMP}assembly.new.fa.fai
-      seqkit fx2tab ${locTMP}assembly.new.fa |
-        awk -v OFS="\t" -v REPLACEchr=$REPLACEchr -v REPLACEstart=$REPLACEstart -v REPLACEend=$REPLACEend -v INSERT=$INSERT -v INSERTcorrectSTART=$INSERTcorrectSTART -v INSERTcorrectEND=$INSERTcorrectEND '{
-          if($1==REPLACEchr){
-            REPLACE=substr($2,1,REPLACEstart)substr(INSERT,INSERTcorrectSTART+1,length(INSERT)-INSERTcorrectSTART-INSERTcorrectEND)substr($2,REPLACEend+1,length($2))
-            $2=REPLACE
-          }
-          print
-        }' |
-        seqkit tab2fx --line-width 0 >${locTMP}assembly.new.fa.tmp
-
-      oldLENGTH=$(seqkit fx2tab --length --name ${locTMP}assembly.new.fa | grep -w $CHR | awk '{print $NF}')
-      newLENGTH=$(seqkit fx2tab --length --name ${locTMP}assembly.new.fa.tmp | grep -w $CHR | awk '{print $NF}')
-
-      bedtools getfasta -tab -fi ${locTMP}assembly.new.fa -s -bed ${locTMP}replace-region.bed | cut -f 2 >${locTMP}out-corr/${NAME}.replace.fa
-
-      REPLACE=$(cat ${locTMP}out-corr/${NAME}.replace.fa)
-      INSERT=$(cat ${locTMP}out-corr/${NAME}.insert.fa)
-      echo $newLENGTH - $oldLENGTH
-
-      nREPLACE=$(($newLENGTH - $oldLENGTH))
-      CORR=$(($INSERTlength - $INSERTcorrectSTART - $INSERTcorrectEND - ($REPLACEend - $REPLACEstart)))
-      correctCOORD=$(($correctCOORD + $CORR))
-      echo correctCOORD=$correctCOORD CORR=$CORR nREPLACE=$nREPLACE
-      REPLACEDcoord=$(awk -v REPLACEstart=$REPLACEstart -v REPLACEend=$REPLACEend -v CORR=$CORR '{ print $1":"REPLACEstart"-"REPLACEend+CORR }' ${locTMP}replace-region.bed)
-
-      mv ${locTMP}assembly.new.fa.tmp ${locTMP}assembly.new.fa
-    fi
-  fi
-
-  #report basic stats
-  seqkit stats ${locTMP}out-corr/${NAME}.fasta |
-    awk -v OFS="\t" -v NAME=$NAME -v corrGAPcoord=$corrGAPcoord -v OKcontig=$OKcontig -v ERROR=$ERROR -v SIZEgenome=$SIZEgenome -v SIZEinsert=$SIZEinsert -v nREPLACE=$nREPLACE -v REPLACEDcoord=$REPLACEDcoord -v INSERTcorrectSTART=$INSERTcorrectSTART -v INSERTcorrectEND=$INSERTcorrectEND -v CORR=$CORR -v nREAD=$nREAD -v minREAD=$minREAD -v maxREAD=$maxREAD -v meanREAD=$meanREAD '{
-      if(NR>1) {
-        if($4==0){
-          minCONTIG=0
-          meanCONTIG=0
-          maxCONTIG=0
-        }else{
-          minCONTIG=$6
-          meanCONTIG=$7
-          maxCONTIG=$8
-
-        }
-        if(OKcontig!=""){
-          A=OKcontig
-
-          if(ERROR!=""){
-            B=ERROR
-          }else{
-            B="OK"
-            SIZE=SIZEinsert-SIZEgenome
-          }
-        }else{
-          if($4==0){
-            A="noAssembly"
-          }else{
-            A="not1Contig"
-          }
-        }
-
-        print NAME,corrGAPcoord,nREAD,minREAD,meanREAD,maxREAD,A,$4,minCONTIG,meanCONTIG,maxCONTIG,B,INSERTcorrectSTART,INSERTcorrectEND,SIZEgenome,SIZEinsert,SIZE,nREPLACE,CORR,REPLACEDcoord
-
-        SIZE=""
-      }
-    }' | tee -a ${OPENdir}assembly-log.txt
-
-  OKcontig=
-  ERROR=
-  SIZEgenome=
-  SIZEinsert=
-  nREPLACE=
-  REPLACEDcoord=
-  CORR=
-  INSERTcorrectSTART=
-  INSERTcorrectEND=
-
-done <${locTMP}test.bed
-
-cp ${locTMP}assembly.new.fa ${OPENdir}assembly.TEfilled.fa
-
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

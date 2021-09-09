@@ -233,131 +233,149 @@ bedToBigBed ${locTMP}phase_blocks_all.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${AS
 #@ Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.DEL.txt OPENdir=$OPENdir EXT=DEL
 
 
-#@ ###################################################################################################
-#@ #output TE  containing insertions only for insertion script
-#@ awk -v OFS="\t" -v INFILE=${locTMP}TEhist.INS.txt -v INFILE2=${TMPdir}name-conversion.txt -v TMP=$locTMP  '
-#@   BEGIN{
-#@     while((getline LINE < INFILE2) > 0) {
-#@       split(LINE,splitLINE,/ |\t/)
-#@       NAME[splitLINE[1]]=splitLINE[2]
-#@     }
+###################################################################################################
+#output TE  containing insertions only for insertion script
+awk -v OFS="\t" -v INFILE=${locTMP}TEhist.INS.txt -v INFILE2=${TMPdir}name-conversion.txt -v TMP=$locTMP  '
+  BEGIN{
+    while((getline LINE < INFILE2) > 0) {
+      split(LINE,splitLINE,/ |\t/)
+      NAME[splitLINE[1]]=splitLINE[2]
+    }
     
-#@     while((getline LINE < INFILE) > 0) {
-#@       if(LINE !~ "ID"){
-#@         split(LINE,splitLINE,/ |\t/)
-#@         if(splitLINE[2]*100/ splitLINE[3] > 50){
-#@           X[splitLINE[1]]=splitLINE[2]*100/ splitLINE[3]
-#@         }
-#@       }
-#@     }
-#@   }
-#@   {
-#@     if($0~"INS" && $1!~"^#" && length($5)>50 ){
-#@       if($3 in X){
-#@         print 
-#@         n=split($8,splitTAG,/;|=/)
-#@         for(i=1; i<=n; i++){ 
-#@           if(splitTAG[i]~"^END$"){
-#@             ENDcorr=splitTAG[i+1]
-#@           }
-#@         }
-#@         print NAME[$1],$2-1,ENDcorr,"INS_"$3,0,"+" > TMP "insertions.bed"
-#@       }
-#@     }
-#@   }' ${locTMP}phased.vcf | 
-#@   #try to phase SVs containing missing TEs
-#@   awk -v OFS="\t" '
-#@   BEGIN{
-#@     PHASE="1"
-#@     SWITCH="N"
-#@   }
-#@   {
-#@     if($1~"^#"){
-#@       print 
-#@     }else{
-#@       if(SWITCH == "N"){ 
-#@         CHR=$1
-#@         n=split($8,splitTAG,/;|=/)
-#@         for(i=1; i<=n; i++){ 
-#@           if(splitTAG[i]~"^RNAMES$"){
-#@             m=split(splitTAG[i+1], splitREADS,/,/)
-#@             for(j=1;j<=m;j++){
-#@               X[splitREADS[j]]=splitREADS[j]
-#@               nREADS+=1
-#@             }
-#@           }
-#@         }
-#@         SWITCH="Y"
-#@       }else{
-#@         n=split($8,splitTAG,/;|=/)
-#@         for(i=1; i<=n; i++){ 
-#@           if(splitTAG[i]~"^RNAMES$"){
-#@             m=split(splitTAG[i+1], splitREADS,/,/)
-#@             for(j=1;j<=m;j++){
-#@               if(splitREADS[j] in X){
-#@                 nOVERLAP+=1
-#@               }else{
-#@                 nNOT+=1
-#@               }
-#@             }
-#@             delete X
-#@             for(j=1;j<=m;j++){
-#@               X[splitREADS[j]]=splitREADS[j]
-#@             }
-#@           }
-#@         }
-#@         if(nOVERLAP*100/(nOVERLAP+nNOT)<25){
-#@           PHASE=PHASE+1
-#@         }
-#@         print $0,"PHASEteIns="PHASE, "nOVERLAP:nNOT:Fraction="nOVERLAP":"nNOT":"nOVERLAP*100/(nOVERLAP+nNOT)<25
-#@         nOVERLAP=0
-#@         nNOT=0
-#@       }
-#@     }
-#@   }' > ${locTMP}insertions_to_process.raw.txt
+    while((getline LINE < INFILE) > 0) {
+      if(LINE !~ "ID"){
+        split(LINE,splitLINE,/ |\t/)
+        if(splitLINE[2]*100/ splitLINE[3] > 50){
+          X[splitLINE[1]]=splitLINE[2]*100/ splitLINE[3]
+        }
+      }
+    }
+  }
+  {
+    if($0~"INS" && $1!~"^#" && length($5)>50 ){
+      if($3 in X){
+        print 
+        n=split($8,splitTAG,/;|=/)
+        for(i=1; i<=n; i++){ 
+          if(splitTAG[i]~"^END$"){
+            ENDcorr=splitTAG[i+1]
+          }
+        }
+        print NAME[$1],$2-1,ENDcorr,"INS_"$3,0,"+" > TMP "insertions.bed"
+      }
+    }
+    if($0~"DEL" && $1!~"^#" && length($4)>50 ){
+      print
+      if($3 in X){
+        print 
+        n=split($8,splitTAG,/;|=/)
+      }
+    }
+  }' ${locTMP}phased.vcf |
+  #try to phase SVs containing missing TEs
+  awk -v OFS="\t" '
+  BEGIN{
+    PHASE="1"
+    SWITCH="N"
+  }
+  {
+    if($1~"^#"){
+      print 
+    }else{
+      if(SWITCH == "N" && $0~"DEL"){
+        x=b
+      }else{
+        if(SWITCH=="N"){
+          CHR=$1
+          n=split($8,splitTAG,/;|=/)
+          for(i=1; i<=n; i++){ 
+            if(splitTAG[i]~"^RNAMES$"){
+              m=split(splitTAG[i+1], splitREADS,/,/)
+              for(j=1;j<=m;j++){
+                X[splitREADS[j]]=splitREADS[j]
+                nREADS+=1
+              }
+            }
+          }
+          SWITCH="Y"
+        }else{
+          if($0~"DEL"){
+            PHASE=PHASE+1
+            nOVERLAP=0
+            nNOT=0
+          }else{
+            n=split($8,splitTAG,/;|=/)
+            for(i=1; i<=n; i++){ 
+              if(splitTAG[i]~"^RNAMES$"){
+                m=split(splitTAG[i+1], splitREADS,/,/)
+                for(j=1;j<=m;j++){
+                  if(splitREADS[j] in X){
+                    nOVERLAP+=1
+                  }else{
+                    nNOT+=1
+                  }
+                }
+                delete X
+                for(j=1;j<=m;j++){
+                  X[splitREADS[j]]=splitREADS[j]
+                }
+              }
+            }
+            if(nOVERLAP*100/(nOVERLAP+nNOT)<25){
+              PHASE=PHASE+1
+            }
+          
+            print $0,"PHASEteIns="PHASE, "nOVERLAP:nNOT:Fraction="nOVERLAP":"nNOT":"nOVERLAP*100/(nOVERLAP+nNOT)<25
+            nOVERLAP=0
+            nNOT=0
+          }
+        }
+      }
+    }
+  }' > ${locTMP}insertions_to_process.raw.txt
 
-#@ LC_COLLATE=C sort -k1,1 -k2,2n ${locTMP}insertions.bed > ${locTMP}insertions.sort.bed
-#@ bedToBigBed ${locTMP}insertions.sort.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/missingTEs.bb
+LC_COLLATE=C sort -k1,1 -k2,2n ${locTMP}insertions.bed > ${locTMP}insertions.sort.bed
+bedToBigBed ${locTMP}insertions.sort.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/missingTEs.bb
  
-#@ #process TE based phase-blocks into genome browser tracks
-#@ awk -v OFS="\t" -v INFILE=${TMPdir}name-conversion.txt '
-#@ BEGIN{
-#@     while((getline LINE < INFILE) > 0) {
-#@       split(LINE,splitLINE,/ |\t/)
-#@       NAME[splitLINE[1]]=splitLINE[2]
-#@     }
-#@ }
-#@ {
-#@   if(NR==1){
-#@     PHASE=$13
-#@     START=$2
-#@     CHR=$1
-#@     LAST=$2
-#@   }else{
-#@     if(CHR==$1){
-#@       if(PHASE==$13){
-#@         LAST=$2
-#@       }else{
-#@         print NAME[CHR],START,LAST,PHASE,0,"+"
-#@         PHASE=$13
-#@         START=$2
-#@         CHR=$1
-#@         LAST=$2
-#@       }
-#@     }else{
-#@       print NAME[CHR],START,LAST,PHASE,0,"+"
-#@       PHASE=$13
-#@       START=$2
-#@       CHR=$1
-#@       LAST=$2
-#@     }
-#@   }
-#@ }' ${locTMP}insertions_to_process.raw.txt | LC_COLLATE=C sort -k1,1 -k2,2n > ${locTMP}phase_blocks_TE.bed
-#@ bedToBigBed ${locTMP}phase_blocks_TE.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/phase-blocks.TEinsertions.bb
+#process TE based phase-blocks into genome browser tracks
+awk -v OFS="\t" -v INFILE=${TMPdir}name-conversion.txt '
+BEGIN{
+    while((getline LINE < INFILE) > 0) {
+      split(LINE,splitLINE,/ |\t/)
+      NAME[splitLINE[1]]=splitLINE[2]
+    }
+}
+{
+  if(NR==1){
+    PHASE=$13
+    START=$2
+    CHR=$1
+    LAST=$2
+  }else{
+    if(CHR==$1){
+      if(PHASE==$13){
+        LAST=$2
+      }else{
+        print NAME[CHR],START,LAST,PHASE,0,"+"
+        PHASE=$13
+        START=$2
+        CHR=$1
+        LAST=$2
+      }
+    }else{
+      print NAME[CHR],START,LAST,PHASE,0,"+"
+      PHASE=$13
+      START=$2
+      CHR=$1
+      LAST=$2
+    }
+  }
+}' ${locTMP}insertions_to_process.raw.txt | LC_COLLATE=C sort -k1,1 -k2,2n > ${locTMP}phase_blocks_TE.bed
+bedToBigBed ${locTMP}phase_blocks_TE.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/phase-blocks.TEinsertions.bb
 
 ###################################################################################################
 #merge TE insertions based on distance and phasing 
-grep path_7 ${locTMP}insertions_to_process.raw.txt | 
+cat ${locTMP}insertions_to_process.raw.txt | 
 awk -v OFS="\t" '{
   if(NR==1){
     CHR=$1
@@ -366,7 +384,7 @@ awk -v OFS="\t" '{
     PHASEte=$13
     LINE=$0
   }else{
-    if( ($1==CHR && $2 >START+1000 ) || CHR != $1 ){
+    if( ($1==CHR && $2 >START+10000 ) || CHR != $1 ){
       print LINE
       CHR=$1
       START=$2
@@ -419,6 +437,8 @@ awk -v OFS="\t" '{
 
         #replace TAG in splitLINE 
         splitLINE[8]=READidTAG
+        READidTAG=""
+        delete X 
 
         #find STOP of current SV
 
@@ -436,11 +456,12 @@ awk -v OFS="\t" '{
         TAG=TAG";merged"
 
         #create new merged LINE variable 
-        LINE=splitLINE[1] "\t" splitLINE[2] "\t" splitLINE[3]"+"$3 "\t" splitLINE[4] "\t" splitLINE[5]":"$5 "\t" splitLINE[6] "\t" splitLINE[7] "\t" TAG  "\t" splitLINE[9] "\t" splitLINE[10] "\t" $11 "\t" $12
+        LINE=splitLINE[1] "\t" splitLINE[2] "\t" splitLINE[3]":"$3 "\t" splitLINE[4] "\t" splitLINE[5]":"$5 "\t" splitLINE[6] "\t" splitLINE[7] "\t" TAG  "\t" splitLINE[9] "\t" splitLINE[10] "\t" $11 "\t" $12
         #move the START to the last SV to allow merging of another SV
         START=$2
 
-
+        TAG="" 
+        
       }else{
         print LINE
         CHR=$1
@@ -471,6 +492,7 @@ BEGIN{
       STOP=splitSTOP[2]
     }
   }
+  $1=NAME[$1]
   print $1,$2,STOP,$3,0,"+"
 }' ${TMPdir}insertions_to_process.txt | LC_COLLATE=C sort -k1,1 -k2,2n > ${locTMP}insertions.merged.bed
 bedToBigBed ${locTMP}insertions.merged.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/missingTEs.merged.bb

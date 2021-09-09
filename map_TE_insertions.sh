@@ -32,6 +32,9 @@ usage() {
             [default is a new subfolder in the directory containing assembly fasta]
       -t  supply path for base-temporary directory for non-permanent storage
             [default="/scratch/brennecke/handler/nanopore/map-TEs/"]
+      -x  compute all steps in local mode - if not set some steps will be skipped for faster debug-runs
+      -M  set flag for local processing of the first 20 insertions (use only if multiple cores available)
+      -R  set flag for cluster processing of insertions even if main run local (use only if multiple cores available)
       -C  set flag for local processing (use only if multiple cores available)
       -D  sed debug mode - does not trigger git commit
       -F  force delete everything before restarting the script
@@ -50,13 +53,15 @@ blockSIZE=1000
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"
 OPENdir=
 TMPdir="/scratch/brennecke/handler/nanopore/map-TEs/"
+multiLOCAL=N
+multiCLUSTER=N
 COMPUTING=C
 DEBUG=N
-ALL=
+ALL=N
 FORCE=
 FORCEhub=
 
-while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
+while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:xMRCDFH,Ó OPTION; do
   case $OPTION in
   h)
     usage
@@ -94,6 +99,15 @@ while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:CDFH,Ó OPTION; do
     ;;
   t)
     TMPdir=$OPTARG
+    ;;
+  x)
+    ALL=Y
+    ;;
+  M)
+    multiLOCAL=Y
+    ;;
+  R)
+    multiCLUSTER=Y
     ;;
   C)
     COMPUTING=L
@@ -297,7 +311,7 @@ mkdir -p ${LOG}
 cd $LOG
 
 COMMAND="${SCRIPTdir}/mTE_${assemblyNAME}_${minTE}"
-VARI="OPENdir=${OPENdir},assemblyVERSION=${assemblyVERSION},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTQ=${nanoporeFASTQ},ASSEMBLYhub=${ASSEMBLYhub},TEconsensus=${TEconsensus},minTE=${minTE},TEgap=${TEgap},blockSIZE=${blockSIZE}"
+VARI="OPENdir=${OPENdir},assemblyVERSION=${assemblyVERSION},TMPdir=${TMPdir},SINGULARITYdir=${SINGULARITYdir},COMPUTING=${COMPUTING},SCRIPTdir=${SCRIPTdir},UTILITYdir=${UTILITYdir},LOG=${LOG},FORCEhub=${FORCEhub},FORCE=${FORCE},assemblyFASTA=${assemblyFASTA},assemblyNAME=${assemblyNAME},nanoporeFASTQ=${nanoporeFASTQ},ASSEMBLYhub=${ASSEMBLYhub},TEconsensus=${TEconsensus},minTE=${minTE},TEgap=${TEgap},blockSIZE=${blockSIZE},multiLOCAL=${multiLOCAL},multiCLUSTER=${multiCLUSTER},ALL=${ALL}"
 
 if [[ $COMPUTING == C ]]; then
   sbatch "$COMMAND" $VARI
