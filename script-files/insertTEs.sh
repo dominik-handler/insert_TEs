@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH --cpus-per-task=3
-#SBATCH --mem=6g
+#SBATCH --mem=15g
 #SBATCH -e "%x.e.%j.%A-%a.txt"
 #SBATCH -o "%x.o.%j.%A-%a.txt"
 #SBATCH --qos=rapid
@@ -88,6 +88,48 @@ VARseq=$(echo $VCFline | tr ' ' '\t' | cut -f 5 )
 echo ${nLOG}:-:INSERTION_sequence=$VARseq >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
+
+###################################################################################################
+#preparations
+
+#create flank coordinates
+FLANKshift=50
+
+echo $CHR $START $ENDpos | 
+  awk -v OFS="\t" -v FLANKshift=$FLANKshift -v FLANKlength=10000 -v TMP=$locTMP '
+  {
+    print $1,$2-FLANKlength-FLANKshift,$2-FLANKshift,"usFLANK",0,"+"
+    print $1,$3+FLANKshift,$3+FLANKshift+FLANKlength,"dsFLANK",0,"+"
+    print $1,$2-FLANKshift,$3+FLANKshift,"REPLACE",0,"+" > TMP "to_replace.bed"
+  }' > ${locTMP}flanks.bed
+
+
+#extract flank sequence
+bedtools getfasta  -fo ${locTMP}flanks.fa -fi $assemblyFASTA -bed ${locTMP}flanks.bed -name
+
+#determine length of flanks and if they might be too short
+flankTooShort=$(seqkit fx2tab --name --length ${locTMP}flanks.fa | 
+  awk -v OFS="\t" '{
+    if($NF<2000){
+      if(X=="")X=$1"_"$NF; else X=X":"$1"_"$NF
+    }
+  }
+  END{
+    if(X==""){
+      print "OK"
+    }else{
+      print "flankShort:"X
+    }
+  }'
+  )
+
+echo ${nLOG}:-:FLANK_length=$flankTooShort >> ${locTMP}log.txt
+nLOG=$(( nLOG + 1 ))
+
+if [[ $flankTooShort != OK ]]; then
+    echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
+    exit
+fi
 
 #-----------------------e---------------------------------------------------------------------------
 #extract reads
@@ -208,8 +250,7 @@ if [[ $STRANDtype == "-" ]]; then
 fi
 
 
-#merge paf intervals to create insertion-coordinate and flank-bed
-FLANKshift=20
+#merge paf intervals to create insertion-coordinate
 INSERTIONcoordONcontig=$(sort -k8,8n ${locTMP}insertion.mapped.paf | 
   awk -v OFS="\t" -v TMP=${locTMP} -v FLANKshift=$FLANKshift '{
     if(NR==1){
@@ -229,8 +270,6 @@ INSERTIONcoordONcontig=$(sort -k8,8n ${locTMP}insertion.mapped.paf |
     if(START<30000){ LEFT=START;}else{LEFT=30000}
     if(ctgLENGTH-STOP<30000){ ctgLENGTH-STOP;}else{RIGHT=30000}
 
-    print CTG,START-LEFT,START-FLANKshift,"usFLANK",0,STRAND > TMP "flanks.bed"
-    print CTG,STOP+FLANKshift,STOP+RIGHT,"dsFLANK",0,"+" > TMP "flanks.bed"
 
   }'
 )
@@ -238,44 +277,16 @@ INSERTIONcoordONcontig=$(sort -k8,8n ${locTMP}insertion.mapped.paf |
 echo ${nLOG}:-:INSERTIONcoordONcontig=$INSERTIONcoordONcontig >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
-#extract flank sequence
-bedtools getfasta  -fo ${locTMP}flanks.fa -fi ${locTMP}out-corr.fasta -bed ${locTMP}flanks.bed -name
 
-#determine length of flanks and if they might be too short
-flankTooShort=$(seqkit fx2tab --name --length ${locTMP}flanks.fa | 
-  awk -v OFS="\t" '{
-    if($NF<2000){
-      if(X=="")X=$1"_"$NF; else X=X":"$1"_"$NF
-    }
-  }
-  END{
-    if(X==""){
-      print "OK"
-    }else{
-      print "flankShort:"X
-    }
-  }'
-  )
-
-echo ${nLOG}:-:FLANK_lengthStatus=$flankTooShort >> ${locTMP}log.txt
-nLOG=$(( nLOG + 1 ))
-
-if [[ $flankTooShort != OK ]]; then
-    echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
-    exit
-fi
 
 ###################################################################################################
-#determine flank locations in the genome 
+#determine flank locations on the contig
 
-minimap2 -x splice -G 10k --splice-flank=no --secondary=no -t $THREADS ${assemblyFASTA}  ${locTMP}flanks.fa  > ${locTMP}flanks.mapped.paf
+#option -c gives base accuracy alignment
+minimap2 -x splice -c -G 10k --splice-flank=no --secondary=no -t $THREADS ${locTMP}out-corr.fasta  ${locTMP}flanks.fa  > ${locTMP}flanks.mapped.paf
 
 #performed for each flank individually to make reporting easier
     
-#preset the corrected coordinate variable     
-INSERTIONcoordONcontigCORR=$INSERTIONcoordONcontig
-FLANKendDISTsum=0
-
 for FLANK in us ds; do
   echo $FLANK
   #extract current flank sequence and map it to the genome
@@ -292,30 +303,52 @@ for FLANK in us ds; do
   nLOG=$(( nLOG + 1 ))
 
   #determine if ends of flanks mapped propperly
+  rm -rf ${locTMP}multiple_flank_mappings.${FLANK}.txt
   FLANKendDIST=$( cat ${locTMP}flanks.mapped.${FLANK}.paf |
     awk -v FLANK=$FLANK -v TMPdir=$locTMP  -v OFS="\t" '{ 
       if(FLANK == "us"){ X=$2-$4}
       if(FLANK == "ds"){ X=$3}
       print X
-      print X,$0 > TMPdir "multiple_flank_mappings."FLANK".txt"
-    }' | awk '{if(NR==1) X=$1; else X=X"-"$1} END{print X}' )
-  echo ${nLOG}:-:FLANK_dist-to-insertion-onGenome_${FLANK}=$FLANKendDIST >> ${locTMP}log.txt
+    }' | 
+    awk -v FLANK=$FLANK -v TMPdir=$locTMP  '{
+      if(NR==1) {
+        X=$1
+      }else{
+         X=X"-"$1
+      } 
+    }
+    END{
+      print X
+      n=split(X,splitX,/-/)
+      if(n>1){
+        print X > TMPdir "multiple_flank_mappings."FLANK".txt"
+      }
+    }' )
+  echo ${nLOG}:-:FLANK_unmappedEnd_${FLANK}=$FLANKendDIST >> ${locTMP}log.txt
   nLOG=$(( nLOG + 1 ))
 
+  #!unclear if this is required with genomic flanks mapped to the contig
   if [[ -s ${locTMP}multiple_flank_mappings.${FLANK}.txt  ]]; then
     mv ${locTMP}flanks.mapped.${FLANK}.paf ${locTMP}flanks.mapped.${FLANK}.multi.paf
 
-    awk -v OFS="\t" -v START=$START -v ENDpos=$ENDpos -v CHR=$CHR -v FLANK=$FLANK '{
-
-      if(FLANK == "us"){
-        if($6==CHR && $9 >START-2000 && $9<START+2000){ 
-          print
-        }
-      }else{
-        if($6==CHR && $8 >ENDpos-2000 && $8<ENDpos+2000){ 
-          print
+    awk -v OFS="\t" -v FLANK=$FLANK '{
+      if($5=="+"){
+        if(FLANK == "us"){
+          X[$0]=$2-$4
+        }else{
+          X[$0]=$3
         }
       }
+    }
+    END{
+      OLD=100000000000000
+      for(i in X){
+        if(X[i] < OLD){
+          OLD=X[i]
+          CURRid=i
+        }
+      }
+      print CURRid
     }' ${locTMP}flanks.mapped.${FLANK}.multi.paf  >${locTMP}flanks.mapped.${FLANK}.paf
   fi
 
@@ -335,32 +368,12 @@ for FLANK in us ds; do
       if(FLANK == "ds"){ X=$3}
       print X
     }' | awk '{if(NR==1) X=$1; else X=X"-"$1} END{print X}' )
-  echo ${nLOG}:-:FLANK_dist-to-insertion-onGenome-afterReduction_${FLANK}=$FLANKendDIST2 >> ${locTMP}log.txt
+  echo ${nLOG}:-:FLANK_unmappedEnd-afterReduction_${FLANK}=$FLANKendDIST2 >> ${locTMP}log.txt
   nLOG=$(( nLOG + 1 ))
 
-  if [[  $FLANKendDIST2 -le 2500  && $FLANKendDIST2 -gt -100 ]]; then
-    #extend insertion region on the contig
-    INSERTIONcoordONcontigCORR=$(
-      echo $INSERTIONcoordONcontigCORR | 
-      awk -v OFS="\t" -v FLANK=$FLANK -v FLANKendDIST2=$FLANKendDIST2 '{
-        if(FLANK=="us"){ 
-          split($1,splitCOORD,/:|-/)
-          print splitCOORD[1]":"splitCOORD[2]-FLANKendDIST2"-"splitCOORD[3]
-        }else{
-          split($1,splitCOORD,/-|_/)
-          print splitCOORD[1]"-"FLANKendDIST2+splitCOORD[2]"_"splitCOORD[3]"_"splitCOORD[4]
-        }
-      }' 
-      )
-
-    FLANKendDISTsum=$(( $FLANKendDISTsum + $FLANKendDIST2 ))
-    if [[ $FLANKendDIST2 -lt 100 ]]; then
-      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=OK >> ${locTMP}log.txt
-      nLOG=$(( nLOG + 1 ))
-    else
-      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=EXTENDED >> ${locTMP}log.txt
-      nLOG=$(( nLOG + 1 ))
-    fi
+  if [[  $FLANKendDIST2 -le 30  && $FLANKendDIST2 -gt -20 ]]; then
+    echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=OK >> ${locTMP}log.txt
+    nLOG=$(( nLOG + 1 ))
   else 
     echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=${FLANK}FLANK_tooDistant >> ${locTMP}log.txt
     nLOG=$(( nLOG + 1 ))
@@ -374,10 +387,113 @@ for FLANK in us ds; do
 
 done
 
+SINGLEflankSTATUS=""
 if [[ -n ${SWITCH+x} ]]; then
-  echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
-  exit
+  SINGLEflankSTATUS=$(
+    awk -v OFS="\t" '{
+      if($0~"INSERTION_length="){ split($1, splitTAG, /=/); INSERTIONlength=splitTAG[2]}
+      if($0~"FLANK_dist-STATUS_us="){ split($1, splitTAG, /=/); FLANKdistSTATUS_us=splitTAG[2]}
+      if($0~"FLANK_dist-STATUS_ds="){ split($1, splitTAG, /=/); FLANKdistSTATUS_ds=splitTAG[2]}
+      if($0~"FLANK_unmappedEnd-afterReduction_us="){ split($1, splitTAG, /=/); FLANKunmappedEndafterReduction_us=splitTAG[2]}
+      if($0~"FLANK_unmappedEnd-afterReduction_ds="){ split($1, splitTAG, /=/); FLANKunmappedEndafterReduction_ds=splitTAG[2]}
+    }
+    END{
+      if(INSERTIONlength > 1000){
+        if( FLANKdistSTATUS_us == "OK") {
+          if (FLANKunmappedEndafterReduction_us < 25 && FLANKunmappedEndafterReduction_ds < 10000 ){
+            print "OK-singleFLANK"
+          }
+        }else{
+          if(FLANKdistSTATUS_ds == "OK" ) {
+            if (FLANKunmappedEndafterReduction_ds < 25 && FLANKunmappedEndafterReduction_us < 10000 ){
+              print "OK-singleFLANK"
+            }
+
+          }
+        }
+      }
+    }' ${locTMP}log.txt
+  )
+  echo ${SINGLEflankSTATUS}
+  if [[ ${SINGLEflankSTATUS} != "OK-singleFLANK" ]]; then
+    echo 0:-:STATUS=FLANKS_nOK >> ${locTMP}log.txt
+    exit
+  fi
+
 fi
+
+
+#reset SWITCHT variable
+SWITCH=""
+
+#determine validity of flank position on the contig
+
+#preset the corrected coordinate variable     
+INSERTIONcoordONcontigCORR=$INSERTIONcoordONcontig
+FLANKendDISTsum=0
+
+
+for FLANK in us ds; do
+  echo $FLANK
+
+  FLANKdist=$(
+    awk -v OFS="\t" -v INSERTIONcoordONcontig=${INSERTIONcoordONcontig} -v FLANK=$FLANK -v FLANKshift=$FLANKshift '{
+      split(INSERTIONcoordONcontig, splitCOORD,/:|-|_/)
+      if($6==splitCOORD[1]) {
+        if(FLANK == "us"){
+          print  splitCOORD[2] - $9
+        }
+        if(FLANK == "ds"){
+          print $8 - splitCOORD[3]  
+        }
+      }else{
+        print "CTGerror"
+      }
+    }' ${locTMP}flanks.mapped.${FLANK}.paf
+  )
+
+  echo ${nLOG}:-:FLANK_dist-INS-onCTG_${FLANK}=$FLANKdist >> ${locTMP}log.txt
+  nLOG=$(( nLOG + 1 ))
+
+
+  if [[  $FLANKdist -le 2500  && $FLANKdist -gt -100  && $FLANKdist != "CTGerror" ]]; then
+    #extend insertion region on the contig
+    INSERTIONcoordONcontigCORR=$(
+      echo $INSERTIONcoordONcontigCORR | 
+      awk -v OFS="\t" -v FLANK=$FLANK -v FLANKendDIST2=$FLANKdist '{
+        if(FLANK=="us"){ 
+          split($1,splitCOORD,/:|-/)
+          print splitCOORD[1]":"splitCOORD[2]-FLANKendDIST2"-"splitCOORD[3]
+        }else{
+          split($1,splitCOORD,/-|_/)
+          print splitCOORD[1]"-"FLANKendDIST2+splitCOORD[2]"_"splitCOORD[3]"_"splitCOORD[4]
+        }
+      }' 
+      )
+
+    FLANKendDISTsum=$(( $FLANKendDISTsum + $FLANKdist ))
+
+    if [[ $FLANKdist -lt 100 ]]; then
+      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=OK >> ${locTMP}log.txt
+      nLOG=$(( nLOG + 1 ))
+    else
+      echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=EXTENDED >> ${locTMP}log.txt
+      nLOG=$(( nLOG + 1 ))
+    fi
+  elif [[ $FLANKdist == CTGerror ]]; then 
+    echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=${FLANK}wrongContig >> ${locTMP}log.txt
+    nLOG=$(( nLOG + 1 ))
+    SWITCH=Y
+  else 
+    echo ${nLOG}:-:FLANK_dist-STATUS_${FLANK}=${FLANK}FLANK_tooDistant >> ${locTMP}log.txt
+    nLOG=$(( nLOG + 1 ))
+    SWITCH=Y
+  fi
+
+  if [[ $FLANKdist == CHRerror ]]; then
+    SWITCH=Y
+  fi
+done
 
 echo ${nLOG}:-:INSERTIONcoordONcontigCorrected=$INSERTIONcoordONcontigCORR >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
@@ -385,36 +501,7 @@ echo ${nLOG}:-:FLANK_dist-SUM=$FLANKendDISTsum >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
 
-#determine validity of flank position in the genome
-for FLANK in us ds; do
-  echo $FLANK
-
-  FLANKdist=$(
-    awk -v OFS="\t" -v START=$START -v ENDpos=$ENDpos -v CHR=$CHR -v FLANK=$FLANK -v FLANKshift=$FLANKshift '{
-      if($6==CHR) {
-        if(FLANK == "us"){
-          print $9 - (START - FLANKshift)
-        }
-        if(FLANK == "ds"){
-          print (ENDpos + FLANKshift) - $8  
-        }
-      }else{
-        print "CHRerror"
-      }
-    }' ${locTMP}flanks.mapped.${FLANK}.paf
-  )
-
-  echo ${nLOG}:-:FLANK_dist-INS-onCHR_${FLANK}=$FLANKdist >> ${locTMP}log.txt
-  nLOG=$(( nLOG + 1 ))
-
-
-  if [[ $FLANKdist == CHRerror || $FLANKdist -gt 100 || $FLANKdist -lt -100 ]]; then
-    SWITCH=Y
-  fi
-
-done
-
-if [[ -n ${SWITCH+x} ]]; then
+if [[ ${SWITCH} == Y ]]; then
   echo 0:-:STATUS=FLANKdist-INS_nOK >> ${locTMP}log.txt
   exit
 fi
@@ -427,8 +514,8 @@ echo $INSERTIONcoordONcontigCORR |
     print splitCOORD[1],splitCOORD[2],splitCOORD[3],"SequenceToInsert",0,splitCOORD[1]splitCOORD[4] 
   }' >${locTMP}SequenceToInsert.bed
 
-bedtools getfasta  -fi ${locTMP}out-corr.fasta -s -bed ${locTMP}SequenceToInsert.bed >${locTMP}SequenceToInsert.fa
-lengthSequenceToInsert=$(seqkit fx2tab --name --length ${locTMP}SequenceToInsert.fa | cut -f 2)
+bedtools getfasta -tab -fi ${locTMP}out-corr.fasta -s -bed ${locTMP}SequenceToInsert.bed >${locTMP}SequenceToInsert.tab
+lengthSequenceToInsert=$( awk '{print length($2)}' ${locTMP}SequenceToInsert.tab )
 
 REPLACEsize=$( 
   echo $VARseq |
@@ -437,7 +524,7 @@ REPLACEsize=$(
     #calculate the length the replacement sequence should
     gsub(/:/,//,$1)
     VARlength=length($1)
-    REPLACElength=VARlength+(ENDpos-START)+FLANKendDISTsum
+    REPLACElength=VARlength+(ENDpos-START)+FLANKendDISTsum+2*FLANKshift
     print REPLACElength
   }' 
 )
@@ -452,17 +539,45 @@ REPLACEfract=$(( $lengthSequenceToInsert * 100 / $REPLACEsize ))
 echo ${nLOG}:-:lengthToInsert-vs-lengthActual=$REPLACEfract >> ${locTMP}log.txt
 nLOG=$(( nLOG + 1 ))
 
-if [[ $REPLACEfract -gt 120 || $REPLACEfract -lt 90 ]]; then
-  echo 0:-:STATUS=ReplaceSiceNotMatching >> ${locTMP}log.txt
+if [[ ($REPLACEsize -gt 500 && ($REPLACEfract -gt 130 || $REPLACEfract -lt 90 )) || ($REPLACEsize -le 500 && ($REPLACEfract -gt 2000 || $REPLACEfract -lt 60 )) ]]; then
+  echo 0:-:STATUS=ReplaceSizeNotMatching >> ${locTMP}log.txt
   exit
 fi
 
 #if all is ok give it good status
-echo 0:-:STATUS=OK >> ${locTMP}log.txt
+if [[ ${SINGLEflankSTATUS} == "OK-singleFLANK" ]]; then
+  STATUS=OK-singleFLANK 
+else
+  STATUS=OK 
+fi
+
+echo 0:-:STATUS=$STATUS >> ${locTMP}log.txt
 
 
-exit
+
 ###################################################################################################
+#create VCFline
+#create sequence to replace
+bedtools getfasta -tab -fi $assemblyFASTA -s -bed ${locTMP}to_replace.bed >${locTMP}SequenceToReplace.tab
+
+awk -v TMP=$locTMP -v VARIANTid=$VARIANTid -v STATUS=$STATUS '
+BEGIN{
+  INFILE=TMP "SequenceToInsert.tab"
+  while((getline LINE < INFILE) > 0) {
+    split(LINE,splitLINE,/ |\t/)
+    SeqInsert=splitLINE[2]
+  }
+  INFILE=TMP "SequenceToReplace.tab"
+  while((getline LINE < INFILE ) > 0) {
+    split(LINE,splitLINE,/ |\t/)
+    SeqReplace=splitLINE[2]
+  }
+}
+{
+  print $1,$2+1,VARIANTid,SeqReplace,SeqInsert,0,"PASS","END="$3,"STATUS",STATUS
+}' ${locTMP}to_replace.bed > ${locTMP}out.vcf
+
+
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################

@@ -1,14 +1,14 @@
 #!/bin/bash
 
-#SBATCH --cpus-per-task=20
-#SBATCH --mem=60g
+#SBATCH --cpus-per-task=10
+#SBATCH --mem=40g
 #SBATCH -e "%x.e.%j.txt"
 #SBATCH -o "%x.o.%j.txt"
 #SBATCH --qos=short
 #SBATCH --time=4:00:00
 
 hostname
-set -u
+set -ux
 
 ###################################################################################################
 #extract variables
@@ -39,19 +39,19 @@ locTMP=${TMPdir}map_TEs_to_reads/
 mkdir -p ${locTMP}
 echo $locTMP
 
-#@ ###################################################################################################
-#@ #identify and characterize TEs in reads
+###################################################################################################
+#identify and characterize TEs in reads
 
-#@ #map to genome with minimap
-#@ #?tried ngmlr but it is way to slow to be feasable
-#@ minimap2 -ax map-ont --MD --secondary no -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
+#map to genome with minimap
+#?tried ngmlr but it is way to slow to be feasable
+minimap2 -ax map-ont --MD -t $THREADS $assemblyFASTA $INFILE > ${locTMP}mapped.sam
 
-#@ #sort and output as bam-file
-#@ samtools sort -@ $THREADS -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
+#sort and output as bam-file
+samtools sort -@ $THREADS -O bam -T $locTMP -o ${locTMP}mapped.sort.bam ${locTMP}mapped.sam
 
-#@ #analyze mappings with sniffles
-#@ sniffles -n -1 -l 100 --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.raw.vcf 
-#@ #-d 10000 -l 100 
+#analyze mappings with sniffles
+sniffles -n -1 -l 100 --tmp_file $locTMP/sniffles.tmp -m ${locTMP}mapped.sort.bam -v ${locTMP}output.raw.vcf 
+#-d 10000 -l 100 
 
 #filter problematic SV types
 grep -v SVTYPE=BND ${locTMP}output.raw.vcf | LC_COLLATE=C sort -k1,1 -k2,2n >${locTMP}output.vcf 
@@ -150,87 +150,87 @@ BEGIN{
 bedToBigBed ${locTMP}phase_blocks_all.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/phase-blocks.allSV.bb
 
 
-#@ ###################################################################################################
-#@ #filter insertions for TE content
+###################################################################################################
+#filter insertions for TE content
 
-#@ #create fasta file from VCF 
-#@ mawk '{
-#@   if($0~"INS" && length($5)>50){
-#@     print ">"$3"\n"$5
-#@   }
-#@ }' ${locTMP}phased.vcf > ${locTMP}insertions.fa
+#create fasta file from VCF 
+mawk '{
+  if($0~"INS" && length($5)>50){
+    print ">"$3"\n"$5
+  }
+}' ${locTMP}phased.vcf > ${locTMP}insertions.fa
 
-#@ nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
-#@ echo "number of insertions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
+nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
+echo "number of insertions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
 
-#@ #run repeatmasker over ther insertions
-#@ RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}insertions.fa
+#run repeatmasker over ther insertions
+RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}insertions.fa
 
-#@ rmsk2bed < ${locTMP}repeatmasker/insertions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.insertions.bed
-#@ awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.insertions.bed -v TMP=$locTMP  '
-#@   BEGIN{
-#@     while((getline LINE < INFILE) > 0) {
-#@       if(LINE !~ "^#"){
-#@         #print LINE
-#@         split(LINE,splitLINE,/ |\t/)
-#@         X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
-#@       }
-#@     }
-#@     print "ID","TElength","InsertionLength" > TMP "TEhist.INS.txt"
-#@   }
-#@   {
-#@     if($0~"INS" && $1!~"^#" && length($5)>50 ){
-#@       if($3 in X){
-#@         print $3, X[$3], length($5) > TMP "TEhist.INS.txt"
-#@       }else{
-#@         print $3, 0, length($5) > TMP "TEhist.INS.txt"
-#@       }
-#@     }
-#@   }' < ${locTMP}phased.vcf 
+rmsk2bed < ${locTMP}repeatmasker/insertions.fa.out | cut -f 1-6 | LC_COLLATE=C sort -k1,1 -k2,2n | bedtools merge > ${locTMP}repeatmasker.out.insertions.bed
+awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.insertions.bed -v TMP=$locTMP  '
+  BEGIN{
+    while((getline LINE < INFILE) > 0) {
+      if(LINE !~ "^#"){
+        #print LINE
+        split(LINE,splitLINE,/ |\t/)
+        X[splitLINE[1]]+=splitLINE[3]-splitLINE[2]
+      }
+    }
+    print "ID","TElength","InsertionLength" > TMP "TEhist.INS.txt"
+  }
+  {
+    if($0~"INS" && $1!~"^#" && length($5)>50 ){
+      if($3 in X){
+        print $3, X[$3], length($5) > TMP "TEhist.INS.txt"
+      }else{
+        print $3, 0, length($5) > TMP "TEhist.INS.txt"
+      }
+    }
+  }' < ${locTMP}phased.vcf 
 
-#@ Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.INS.txt OPENdir=$OPENdir EXT=INS
+Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.INS.txt OPENdir=$OPENdir EXT=INS
 
 
 
-#@ #----------------------------------------------------------------
-#@ #deletion evaluation 
+#----------------------------------------------------------------
+#deletion evaluation 
 
-#@ #create fasta file from VCF 
-#@ mawk '{
-#@   if($0~"DEL" && length($4)>50){
-#@     print ">"$3"\n"$4
-#@   }
-#@ }' ${locTMP}phased.vcf > ${locTMP}deletions.fa
+#create fasta file from VCF 
+mawk '{
+  if($0~"DEL" && length($4)>50){
+    print ">"$3"\n"$4
+  }
+}' ${locTMP}phased.vcf > ${locTMP}deletions.fa
 
-#@ nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
-#@ echo "number of deletions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
+nLINES=$(grep ">" ${locTMP}insertions.fa | wc -l )
+echo "number of deletions >50nt = $nLINES\n" | tee ${OPENdir}stats.txt
 
-#@ #run repeatmasker over ther insertions
-#@ RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}deletions.fa
+#run repeatmasker over ther insertions
+RepeatMasker -dir ${locTMP}repeatmasker -gff -s -nolow -no_is  -xsmall  -e  ncbi  -lib  $TEconsensus -pa  $THREADS ${locTMP}deletions.fa
 
-#@ rmsk2bed < ${locTMP}repeatmasker/deletions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.deletions.bed
-#@ awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.deletions.bed -v TMP=$locTMP  '
-#@   BEGIN{
-#@     while((getline LINE < INFILE) > 0) {
-#@       if(LINE !~ "^#"){
-#@         #print LINE
-#@         split(LINE,splitLINE,/ |\t/)
-#@         X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
-#@       }
-#@     }
-#@     print "ID","TElength","InsertionLength" > TMP "TEhist.DEL.txt"
-#@   }
-#@   {
-#@     if($0~"DEL" && $1!~"^#" && length($4)>50 ){
-#@       if($3 in X){
-#@         print $3, X[$3], length($4) > TMP "TEhist.DEL.txt"
-#@       }else{
-#@         print $3, 0, length($4) > TMP "TEhist.DEL.txt"
-#@       }
-#@     }
-#@   }' < ${locTMP}phased.vcf 
+rmsk2bed < ${locTMP}repeatmasker/deletions.fa.out | cut -f 1-6 > ${locTMP}repeatmasker.out.deletions.bed
+awk -v OFS="\t" -v INFILE=${locTMP}repeatmasker.out.deletions.bed -v TMP=$locTMP  '
+  BEGIN{
+    while((getline LINE < INFILE) > 0) {
+      if(LINE !~ "^#"){
+        #print LINE
+        split(LINE,splitLINE,/ |\t/)
+        X[splitLINE[1]]=splitLINE[3]-splitLINE[2]
+      }
+    }
+    print "ID","TElength","InsertionLength" > TMP "TEhist.DEL.txt"
+  }
+  {
+    if($0~"DEL" && $1!~"^#" && length($4)>50 ){
+      if($3 in X){
+        print $3, X[$3], length($4) > TMP "TEhist.DEL.txt"
+      }else{
+        print $3, 0, length($4) > TMP "TEhist.DEL.txt"
+      }
+    }
+  }' < ${locTMP}phased.vcf 
 
-#@ Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.DEL.txt OPENdir=$OPENdir EXT=DEL
+Rscript ${SCRIPTdir}plot_TEinsertion_hist.R INPUT=${locTMP}TEhist.DEL.txt OPENdir=$OPENdir EXT=DEL
 
 
 ###################################################################################################
@@ -384,7 +384,7 @@ awk -v OFS="\t" '{
     PHASEte=$13
     LINE=$0
   }else{
-    if( ($1==CHR && $2 >START+10000 ) || CHR != $1 ){
+    if( ($1==CHR && $2 >START+2000 ) || CHR != $1 ){
       print LINE
       CHR=$1
       START=$2
@@ -493,7 +493,7 @@ BEGIN{
     }
   }
   $1=NAME[$1]
-  print $1,$2,STOP,$3,0,"+"
+  print $1,$2-1,STOP,$3,0,"+"
 }' ${TMPdir}insertions_to_process.txt | LC_COLLATE=C sort -k1,1 -k2,2n > ${locTMP}insertions.merged.bed
 bedToBigBed ${locTMP}insertions.merged.bed ${TMPdir}chrom.size ${ASSEMBLYhub}${ASSEMBLYversion}/map-TEs/missingTEs.merged.bb
 

@@ -306,7 +306,9 @@ TMPdir=$TMPdir
 ###################################################################################################
 #submit main-run script
 LOG=${OPENdir}/LOGs/
-rm -rf ${LOG}/*
+if [[ $COMPUTING == C ]]; then
+  rm -rf ${LOG}/*
+fi
 mkdir -p ${LOG}
 cd $LOG
 
