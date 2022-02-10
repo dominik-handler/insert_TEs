@@ -14,44 +14,32 @@ usage() {
   
   OPTIONS:
       -h  Show this message
-      -A  assembly fasta file
-      -V  genome assembly version
-      -N  assembly name
-            [default is name of fasta-file used as assembly-fasta]
-      -n  nanopore reads fastq
-          any fastq file from the previous steps would be sufficient
-          I mostly use the one from polishing
+      -G  Genotype
+            needs to be the same as for the nanopore reads
       -m  minimum detected TE fragment size [ default=500 ]
       -g  maximum gap between TE mappings for merging them [ default=100 ]
       -b  size of flanking regions to be mapped [ default=1000 ]
-      -a  path to the hub-folder containing the hub.txt file
-            e.g. "/groups/brennecke/www/tmp/dominik_XA12B/nanopore/assembly/wtOSC/GUPPY_FLIP_2.3.5+53a111f_V19-MARVEL-100xCoverage_QualByIllumina/assembly/12k-Overlap_25Q_2Repeat/purge_haplotigs/polish_purged_12k_25Q_2Rep_V19/6xracon+medaka_new//annotate-assembly/UCSC/"
       -T  location of the TE consensus file
             [default="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"]
       -O  supply output folder
-            [default is a new subfolder in the directory containing assembly fasta]
+            [default="/appdata/vbc-static-extern/brennecke/tmp/dominik_XA12B/nanopore/TE_insertion_mapping/"]
       -t  supply path for base-temporary directory for non-permanent storage
             [default="/scratch/brennecke/handler/nanopore/map-TEs/"]
-      -x  compute all steps in local mode - if not set some steps will be skipped for faster debug-runs
+      -x  compute all steps in local mode - if not set some steps will be submitted to the cluster for faster debug-runs
       -M  set flag for local processing of the first 20 insertions (use only if multiple cores available)
       -R  set flag for cluster processing of insertions even if main run local (use only if multiple cores available)
       -C  set flag for local processing (use only if multiple cores available)
       -D  sed debug mode - does not trigger git commit
       -F  force delete everything before restarting the script
-      -H  force re-generation of the hub
 EOF
 }
 
-assemblyFASTA=
-assemblyVERSION=
-assemblyNAME=
-nanoporeFASTQ=
-ASSEMBLYhub=
+GENOTYPE=
 minTE=500
 TEgap=500
 blockSIZE=1000
 TEconsensus="/groups/brennecke/pipelines/utilities/AnnotationPipeline/dmel/dm6/TE_annot_new_WO_DUST.fa"
-OPENdir=
+OPENdir="/appdata/vbc-static-extern/brennecke/tmp/dominik_XA12B/nanopore/TE_insertion_mapping/"
 TMPdir="/scratch/brennecke/handler/nanopore/map-TEs/"
 multiLOCAL=N
 multiCLUSTER=N
@@ -59,28 +47,15 @@ COMPUTING=C
 DEBUG=N
 ALL=N
 FORCE=
-FORCEhub=
 
-while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:xMRCDFH,Ó OPTION; do
+while getopts ÒhG:m:g:b:T:O:t:xMRCDF,Ó OPTION; do
   case $OPTION in
   h)
     usage
     exit 1
     ;;
-  A)
-    assemblyFASTA=$OPTARG
-    ;;
-  V)
-    assemblyVERSION=$OPTARG
-    ;;
-  N)
-    assemblyNAME=$OPTARG
-    ;;
-  n)
-    nanoporeFASTQ=$OPTARG
-    ;;
-  a)
-    ASSEMBLYhub=$OPTARG
+  G)
+    GENOTYPE=$OPTARG
     ;;
   m)
     minTE=$OPTARG
@@ -118,9 +93,6 @@ while getopts ÒhA:V:N:n:a:m:g:b:T:O:t:xMRCDFH,Ó OPTION; do
   F)
     FORCE=Y
     ;;
-  H)
-    FORCEhub=Y
-    ;;
   ?)
     usage
     exit
@@ -130,44 +102,14 @@ done
 
 ###################################################################################################
 #test supplied variables or set default values
-
-#test assemblyFASTA
-if [[ ! -f $assemblyFASTA ]]; then
-  printf "
-  please supply valid path to assembly fasta file
-  the supplied file $assemblyFASTA does not exist
-  \n"
-  exit
-fi
-
-if [[ -z $assemblyVERSION ]]; then
-  #usage
-  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
-  printf "       Please provide assembly version in option V!\n"
-  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n"
-  exit
-fi
+NANOpath=/groups/brennecke/handler/nanopore/
 
 #determine assemblyNAME from assemblyFASTA if no value supplied
-if [[ -z $assemblyNAME ]]; then
-  assemblyNAME=$(basename $assemblyFASTA)
-fi
-
-#test nanoporeFASTQ
-if [[ ! -s $nanoporeFASTQ ]]; then
-  printf "
-  please supply valid path to nanopore read fasta file
-  the supplied file $nanoporeFASTQ does not exist
-  \n"
-  exit
-fi
-
-#test Hub file
-if [[ ! -d $ASSEMBLYhub ]]; then
-  printf "
-  please supply valid path to a hub.txt file for the current genome
-  the supplied file $ASSEMBLYhub does not exist
-  \n"
+if [[ -z $GENOTYPE ]]; then
+  #usage
+  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
+  printf "       Please provide the genotype to analyze \n"
+  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n"
   exit
 fi
 
@@ -180,16 +122,82 @@ if [[ ! -f $TEconsensus ]]; then
   exit
 fi
 
-#set minimal TE fragment to default size
-if [[ -z $minTE ]]; then
-  minTE=500
+###################################################################################################
+#determine nanopore runs to use for assembly
+
+#determine available RUNs for current genotype and molecule type
+ls -l ${NANOpath} | grep ${GENOTYPE} | grep DNA | awk -v OFS="\t" '{print NR, $NF}' >${TMPdir}available_runs.txt
+nRUNs=$(cat ${TMPdir}available_runs.txt | wc -l)
+
+if [[ $nRUNs -eq 0 ]]; then
+  printf "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
+  printf "       Genotype wrong - no Nanopore runs available \n"
+  printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n"
+  exit
 fi
 
-#determine OPENdir from assemblyFASTA if no value supplied
-if [[ -z $OPENdir ]]; then
-  OPENdir=$(dirname $assemblyFASTA)
-  OPENdir=${OPENdir}/
-fi
+cat ${TMPdir}available_runs.txt
+
+#ask user for input
+rm -rf ${TMPdir}selected-runs.txt
+while true; do
+    read -p "Which Nanopore Run's to analyze? [# in list above or comma separate list or A for all]" NR
+  case $NR in
+  [1-9] | [1-9][0-9])
+    cat ${TMPdir}available_runs.txt | awk -v locTMP=${TMPdir} -v xNR=$NR ' BEGIN {xswitch=0}; 
+            { if($1==xNR) { xswitch=1; print "RUN \""$0"\" selected"; print $NF > locTMP "selected-run.txt" } }
+                END { print xswitch > locTMP"switch.txt"}' | tr '\t' ' '
+    switch=$(cat ${TMPdir}switch.txt)
+    if [[ $switch == 1 ]]; then
+      RUNs=$(cat ${TMPdir}selected-run.txt)
+      break
+    else
+      cat ${TMPdir}available_runs.txt
+      printf "\nplease select existing run \n\n"
+    fi
+    ;;
+  [Aa])
+    RUNs=$(cat ${TMPdir}available_runs.txt | cut -f 2 | tr '\n' '\t')
+    break
+    ;;
+  *)
+    echo $NR | awk -v INFILE=${TMPdir}available_runs.txt -v OUTFILE=${TMPdir}selected-runs.txt '
+                    BEGIN{
+                      while((getline RAW_LINES < INFILE) > 0) {split(RAW_LINES,splitLINES,/\t| /); availSELECTION[splitLINES[1]]=splitLINES[2] }
+                      EXIT="Y"
+                    } 
+                    { 
+                      N=split($1, X, /,/)
+                      if( N==1) {
+                        print  "\n\n\nplease supply runs in a valid comma separated format"
+                      }else{
+                        for( i in X){
+                          if( X[i] in availSELECTION ) {
+                            if(OUTSTRING==""){
+                              OUTSTRING=availSELECTION[X[i]]
+                            }else{
+                              OUTSTRING=OUTSTRING" "availSELECTION[X[i]]
+                            }
+                          }else{
+                            print "selected run #"X[i]" not available for selection" 
+                            EXIT=N
+                          }
+                        }
+                        if(EXIT == "Y" ){
+                          print OUTSTRING > OUTFILE 
+                        }
+                      }
+                    }'
+    if [[ -f ${TMPdir}selected-runs.txt ]]; then
+      RUNs=$(cat ${TMPdir}selected-runs.txt)
+      break
+    fi
+    ;;
+
+  esac
+
+done
+subRUNs=$(echo $RUNs | tr ' ' '\t' | tr '\t' '~')  
 
 
 #@!@#
@@ -197,9 +205,9 @@ fi
 ###################################################################################################
 #variable-setup
 
-OPENdir=${OPENdir}TEintegration_${assemblyVERSION}_$assemblyNAME/
+OPENdir=${OPENdir}TEintegration/${GENOTYPE}
 SINGULARITYdir=${TMPdir}singu/
-TMPdir=${TMPdir}TEintegration_${assemblyVERSION}_$assemblyNAME/
+TMPdir=${TMPdir}TEintegration/$GENOTYPE
 
 #wipe directories completely if clean restart requested
 if [[ $FORCE == Y ]]; then
@@ -239,12 +247,8 @@ mv ${TMPdir}script-files/main.sh ${TMPdir}script-files/mTE_${assemblyNAME}_${min
 #download all singularity images required
 
 cd ${SINGULARITYdir}
-singularity pull --disable-cache --name MARVEL.simg minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/marvel:master
 singularity pull --disable-cache --name minimap2.simg shub://singularity.vbc.ac.at/brenneckelab/minimap2:master
-singularity pull --disable-cache --name R.simg shub://singularity.vbc.ac.at/brenneckelab/ap_r:master
-singularity pull --disable-cache --name racon.simg shub://singularity.vbc.ac.at/brenneckelab/racon:master
 #singularity pull --disable-cache --name flye.simg shub://singularity.vbc.ac.at/brenneckelab/flye:master
-singularity pull --disable-cache --name wtdbg2.simg shub://singularity.vbc.ac.at/brenneckelab/wtdbg2:master
 singularity pull --disable-cache --name sniffles.simg shub://singularity.vbc.ac.at/brenneckelab/sniffles:master
 singularity pull --disable-cache --name basicTools.simg shub://singularity.vbc.ac.at/brenneckelab/basictools:master
 singularity pull --disable-cache --name repeatmasker.simg shub://singularity.vbc.ac.at/brenneckelab/repeatmasker:master

@@ -117,9 +117,9 @@ fi
 #map reads against the genome using minimap2
 INFILE=${TMPdir}reads.fa
 
-#@ #! remove head to allow processing of full files
-#@ head -n 40000 ${TMPdir}reads.fastq >${TMPdir}combined_red.fastq
-#@ INFILE=${TMPdir}combined_red.fastq
+#?@ #! remove head to allow processing of full files
+#?@ head -n 40000 ${TMPdir}reads.fastq >${TMPdir}combined_red.fastq
+#?@ INFILE=${TMPdir}combined_red.fastq
 ###################################################################################################
 ###################################################################################################
 ###################################################################################################
@@ -147,97 +147,97 @@ fi
 #insert TEs into the genome
 
 nMissingTEs=$(cat ${TMPdir}insertions_to_process.txt | wc -l)
-#@ COMMAND="${SCRIPTdir}insertTEs.sh"
-#@ VARI="${VARI},INFILE=$INFILE"
+COMMAND="${SCRIPTdir}insertTEs.sh"
+VARI="${VARI},INFILE=$INFILE"
 
 
-#@ if [[ $COMPUTING == C || $multiCLUSTER == Y ]]; then
-#@   rm -rf ${TMPdir}insert_TEs/*
-#@   #nMissingTEs=20
-#@   sbatch --array=1-$nMissingTEs --wait $COMMAND ${VARI}
-#@ else
-#@   if [[ $multiLOCAL == Y ]]; then
-#@     nMissingTEs=10
-#@     rm -rf ${TMPdir}insert_TEs/*
-#@     for i in $(seq 1 $nMissingTEs); do
-#@       $COMMAND ${VARI},SLURM_ARRAY_TASK_ID=$i | tee ${OPENdir}insertTEs.log.${i}.txt 
-#@     done
-#@   else
-#@     nMissingTEs=1
-#@     $COMMAND ${VARI},SLURM_ARRAY_TASK_ID=230 | tee ${OPENdir}insertTEs.log.txt 
-#@   fi
-#@ fi
+if [[ $COMPUTING == C || $multiCLUSTER == Y ]]; then
+  rm -rf ${TMPdir}insert_TEs/*
+  #nMissingTEs=20
+  sbatch --array=1-$nMissingTEs --wait $COMMAND ${VARI}
+else
+  if [[ $multiLOCAL == Y ]]; then
+    nMissingTEs=10
+    rm -rf ${TMPdir}insert_TEs/*
+    for i in $(seq 1 $nMissingTEs); do
+      $COMMAND ${VARI},SLURM_ARRAY_TASK_ID=$i | tee ${OPENdir}insertTEs.log.${i}.txt 
+    done
+  else
+    nMissingTEs=1
+    $COMMAND ${VARI},SLURM_ARRAY_TASK_ID=230 | tee ${OPENdir}insertTEs.log.txt 
+  fi
+fi
 
 
-#@ #assemble logs into big table
-#@ rm -rf  ${TMPdir}all.log
-#@ rm -rf ${TMPdir}headers.txt
-#@ for i in $(seq 1 $nMissingTEs); do
-#@   sort -k1,1n ${TMPdir}insert_TEs/${i}/log.txt  | sed 's/=/\t/g;s/:-:/\t/g' | cut -f 3 | tr '\n' '\t' >>${TMPdir}all.log 
-#@   printf "\n" >>${TMPdir}all.log
-#@ done
+#assemble logs into big table
+rm -rf  ${TMPdir}all.log
+rm -rf ${TMPdir}headers.txt
+for i in $(seq 1 $nMissingTEs); do
+  sort -k1,1n ${TMPdir}insert_TEs/${i}/log.txt  | sed 's/=/\t/g;s/:-:/\t/g' | cut -f 3 | tr '\n' '\t' >>${TMPdir}all.log 
+  printf "\n" >>${TMPdir}all.log
+done
 
-#@ sed 's/=/\t/g' ${TMPdir}insert_TEs/1/log.txt | cut -f 1 |sort -k1,1n  | uniq | sed 's/:-:/\t/g' | cut -f 2 | tr '\n' '\t' > ${OPENdir}TEinsertions.log 
-#@ printf "\n" >> ${OPENdir}TEinsertions.log
-#@ cat ${TMPdir}all.log  >> ${OPENdir}TEinsertions.log
-
-
-#@ tail -n +2 ${OPENdir}TEinsertions.log | cut -f 1  | sort | uniq -c | tee ${OPENdir}result-summary.txt
+sed 's/=/\t/g' ${TMPdir}insert_TEs/1/log.txt | cut -f 1 |sort -k1,1n  | uniq | sed 's/:-:/\t/g' | cut -f 2 | tr '\n' '\t' > ${OPENdir}TEinsertions.log 
+printf "\n" >> ${OPENdir}TEinsertions.log
+cat ${TMPdir}all.log  >> ${OPENdir}TEinsertions.log
 
 
-#@ ###################################################################################################
+tail -n +2 ${OPENdir}TEinsertions.log | cut -f 1  | sort | uniq -c | tee ${OPENdir}result-summary.txt
 
-#@ printf '##fileformat=VCFv4.1
-#@ ##INFO=<ID=END,Number=1,Type=Integer,Description="End position of the structural variant">
-#@ ##ALT=<ID=INS,Description="Insertion">
-#@ ##FORMAT=<ID=STATUS,Number=1,Type=String,Description="PredictionStatus">
-#@ ' > ${TMPdir}toInsert.vcf
 
-#@ seqkit fx2tab --name --length $assemblyFASTA |
-#@   awk -v OFS="\t" '{print $1,$2}' |
-#@   LC_COLLATE=C sort -k1,1  > ${TMPdir}chrom.size.new
+###################################################################################################
 
-#@ awk '{
-#@   print "##contig=<ID="$1",length="$2">"
-#@ }' ${TMPdir}chrom.size.new >> ${TMPdir}toInsert.vcf
+printf '##fileformat=VCFv4.1
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position of the structural variant">
+##ALT=<ID=INS,Description="Insertion">
+##FORMAT=<ID=STATUS,Number=1,Type=String,Description="PredictionStatus">
+' > ${TMPdir}toInsert.vcf
 
-#@ printf '#CHROM POS ID REF ALT QUAL FILTER INFO FORMAT HapTEs
-#@ ' | tr ' ' '\t' >> ${TMPdir}toInsert.vcf
+seqkit fx2tab --name --length $assemblyFASTA |
+  awk -v OFS="\t" '{print $1,$2}' |
+  LC_COLLATE=C sort -k1,1  > ${TMPdir}chrom.size.new
 
-#@ rm -rf ${TMPdir}toInsert.tmp
-#@ for i in $(seq 1 $nMissingTEs); do  
-#@   if [[ -s ${TMPdir}insert_TEs/${i}/out.vcf ]]; then
-#@     cat ${TMPdir}insert_TEs/${i}/out.vcf | tr ' ' '\t' >> ${TMPdir}toInsert.tmp
-#@   fi
-#@ done
+awk '{
+  print "##contig=<ID="$1",length="$2">"
+}' ${TMPdir}chrom.size.new >> ${TMPdir}toInsert.vcf
 
-#@ sort -k1,1 -k2,2n ${TMPdir}toInsert.tmp >> ${TMPdir}toInsert.vcf
-#@ bgzip --force ${TMPdir}toInsert.vcf
-#@ bcftools index ${TMPdir}toInsert.vcf.gz
-#@ bcftools consensus  --fasta-ref ${assemblyFASTA} --chain ${OPENdir}chain.txt --output ${OPENdir}${assemblyVERSION}.TEfilled.fa ${TMPdir}toInsert.vcf.gz
+printf '#CHROM POS ID REF ALT QUAL FILTER INFO FORMAT HapTEs
+' | tr ' ' '\t' >> ${TMPdir}toInsert.vcf
 
-#@ ###################################################################################################
-#@ #run annotation script
+rm -rf ${TMPdir}toInsert.tmp
+for i in $(seq 1 $nMissingTEs); do  
+  if [[ -s ${TMPdir}insert_TEs/${i}/out.vcf ]]; then
+    cat ${TMPdir}insert_TEs/${i}/out.vcf | tr ' ' '\t' >> ${TMPdir}toInsert.tmp
+  fi
+done
 
-#@ #start the annotation pipeline for the plished assembly
-#@ COMMAND="/groups/brennecke/handler/scripts/nanopore/assembly-tools/annotate_assembly/annotate_assembly.sh -A ${OPENdir}${assemblyVERSION}.TEfilled.fa -N ${assemblyVERSION}_TEinserted -r ${INFILE} -DHF"
-#@ echo $COMMAND
-#@ eval $COMMAND
+sort -k1,1 -k2,2n ${TMPdir}toInsert.tmp >> ${TMPdir}toInsert.vcf
+bgzip --force ${TMPdir}toInsert.vcf
+bcftools index ${TMPdir}toInsert.vcf.gz
+bcftools consensus  --fasta-ref ${assemblyFASTA} --chain ${OPENdir}chain.txt --output ${OPENdir}${assemblyVERSION}.TEfilled.fa ${TMPdir}toInsert.vcf.gz
 
-#@ #################################################################################################
-#@ #collect flank-sequences for TEs that cannot be inserted
+###################################################################################################
+#run annotation script
 
-#@ rm -rf ${TMPdir}not-inserted-flanks.fa
-#@ for i in $(seq 1 $nMissingTEs); do
-#@   if [[ ! -s ${TMPdir}insert_TEs/$i/out.vcf ]]; then
-#@     echo $i
-#@     seqkit fx2tab ${TMPdir}insert_TEs/$i/flanks.fa | 
-#@       awk -v OFS="\t" -v ID=$i '{print ">"ID"_"$1"\n"$NF}' >> ${TMPdir}not-inserted-flanks.fa
-#@   fi
-#@ done
+#start the annotation pipeline for the plished assembly
+COMMAND="/groups/brennecke/handler/scripts/nanopore/assembly-tools/annotate_assembly/annotate_assembly.sh -A ${OPENdir}${assemblyVERSION}.TEfilled.fa -N ${assemblyVERSION}_TEinserted -r ${INFILE} -DHF"
+echo $COMMAND
+eval $COMMAND
 
-#@ #################################################################################################
-#@ #wait for hub to be ready
+#################################################################################################
+#collect flank-sequences for TEs that cannot be inserted
+
+rm -rf ${TMPdir}not-inserted-flanks.fa
+for i in $(seq 1 $nMissingTEs); do
+  if [[ ! -s ${TMPdir}insert_TEs/$i/out.vcf ]]; then
+    echo $i
+    seqkit fx2tab ${TMPdir}insert_TEs/$i/flanks.fa | 
+      awk -v OFS="\t" -v ID=$i '{print ">"ID"_"$1"\n"$NF}' >> ${TMPdir}not-inserted-flanks.fa
+  fi
+done
+
+#################################################################################################
+#wait for hub to be ready
 
 SWITCH=N
 ASSEMBLYdir=${OPENdir}annotate-assembly_${assemblyVERSION}_TEinserted/UCSC/
@@ -344,13 +344,3 @@ rm -rf ${ASSEMBLYdir}wait.txt
 ###################################################################################################
 ###################################################################################################
 
-#@ #---------------------------------------------------------------------------------------------
-#@ #map and generate raw tracks
-#@ COMMAND="${SCRIPTdir}map_raw_to_genome.sh"
-#@ VARI="${VARI},INFILE=$INFILE"
-
-#@ if [[ $COMPUTING == C ]]; then
-#@   sbatch $COMMAND ${VARI}
-#@ else
-#@   $COMMAND ${VARI}
-#@ fi
